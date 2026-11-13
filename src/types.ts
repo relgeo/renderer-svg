@@ -14,6 +14,10 @@ export interface RenderOptions extends RoleVisibilityOptions {
   pointShape?: "plus" | "circle";
   showLabels?: boolean;
   showBoundingBox?: boolean;
+  /** Optional accessible name for standalone SVG consumers. */
+  title?: string;
+  /** Optional accessible description for standalone SVG consumers. */
+  description?: string;
 }
 
 export interface Renderer<T> {

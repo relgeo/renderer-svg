@@ -28,6 +28,25 @@ describe("renderer", () => {
     expect(svg).toContain('viewBox="-10 -10 140 140"'); // 100 + 20*2 = 140
   });
 
+  it("renders escaped accessible title and description metadata when supplied", () => {
+    const scene: ResolvedScene = {
+      unit: "px",
+      objects: {},
+      parameters: {},
+      values: {},
+      bbox: { x: 0, y: 0, width: 1, height: 1 },
+    };
+
+    const svg = renderToSVG(scene, {
+      title: 'Panel <preview>',
+      description: 'Safe & deterministic',
+    });
+
+    expect(svg).toContain('<title>Panel &lt;preview&gt;</title>');
+    expect(svg).toContain('<desc>Safe &amp; deterministic</desc>');
+    expect(svg).not.toContain('<preview>');
+  });
+
   it("renders custom anchors with stable object-qualified labels", () => {
     const scene: ResolvedScene = {
       unit: "px",

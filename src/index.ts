@@ -6,6 +6,15 @@ import { escapeXml } from "./escape";
 
 const ACTIVE_REL_GEO_VERSION = "0.5";
 
+function renderAccessibleMetadata(options: RenderOptions): string {
+  const title = options.title?.trim();
+  const description = options.description?.trim();
+  return [
+    title ? `  <title>${escapeXml(title)}</title>` : "",
+    description ? `  <desc>${escapeXml(description)}</desc>` : "",
+  ].filter(Boolean).join("\n");
+}
+
 function validateRenderOptions(options: RenderOptions): void {
   if (options.padding !== undefined && (!Number.isFinite(options.padding) || options.padding < 0)) {
     throw new SVGRenderError("INVALID_RENDER_OPTIONS", "Render option \"padding\" must be a finite non-negative number");
@@ -63,7 +72,8 @@ export class SVGRenderer implements Renderer<string> {
     const objects = Object.values(scene.objects);
 
     if (objects.length === 0) {
-      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" style="display: block;"></svg>`;
+      const metadata = renderAccessibleMetadata(options);
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" style="display: block;">${metadata ? `\n${metadata}\n` : ""}</svg>`;
     }
 
     const bbox = scene.bbox || { x: 0, y: 0, width: 100, height: 100 };
@@ -144,8 +154,9 @@ export class SVGRenderer implements Renderer<string> {
         svgHeight = ` height="${h}${u}"`;
     }
 
+    const metadata = renderAccessibleMetadata(options);
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${svgWidth}"${svgHeight} style="display: block;" preserveAspectRatio="xMidYMid meet">
-  <defs>
+${metadata ? `  ${metadata}\n` : ""}  <defs>
     <marker id="arrow-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
       <path d="M 0 0 L 6 3 L 0 6 z" fill="red" />
     </marker>
@@ -356,8 +367,9 @@ export class SVGRenderer implements Renderer<string> {
     const w = scene.unit === "m" ? width * 1000 : width;
     const h = scene.unit === "m" ? height * 1000 : height;
 
+    const metadata = renderAccessibleMetadata(options);
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${w}${u}" height="${h}${u}" style="display: block;" preserveAspectRatio="xMidYMid meet">
-  <defs>
+${metadata ? `  ${metadata}\n` : ""}  <defs>
     <marker id="arrow-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
       <path d="M 0 0 L 6 3 L 0 6 z" fill="red" />
     </marker>
