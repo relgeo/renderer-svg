@@ -1,6 +1,6 @@
 {
   "name": "@relgeo/renderer-svg",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "SVG rendering library for RelGeo resolved geometries",
   "homepage": "https://relgeo.github.io/",
   "repository": {
