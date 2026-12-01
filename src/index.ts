@@ -20,6 +20,10 @@ function validateRenderOptions(options: RenderOptions): void {
     throw new SVGRenderError("INVALID_RENDER_OPTIONS", "Render option \"padding\" must be a finite non-negative number");
   }
 
+  if (options.minAutoSize !== undefined && (!Number.isFinite(options.minAutoSize) || options.minAutoSize < 0)) {
+    throw new SVGRenderError("INVALID_RENDER_OPTIONS", "Render option \"minAutoSize\" must be a finite non-negative number");
+  }
+
   if (options.hairlineWidth !== undefined) {
     const parsed = typeof options.hairlineWidth === "number"
       ? options.hairlineWidth
@@ -55,6 +59,147 @@ export class SVGRenderer implements Renderer<string> {
     return true;
   }
 
+  private shouldUsePresentationPath(scene: ResolvedScene, options: RenderOptions): boolean {
+    const sceneScale = this.parsePresentationScale(scene.scale, scene.scaleFactor ?? 1);
+    return options.viewId !== undefined
+      || options.minAutoSize !== undefined
+      || scene.widthExplicit === true
+      || scene.heightExplicit === true
+      || (scene.widthExplicit === undefined && scene.width !== undefined)
+      || (scene.heightExplicit === undefined && scene.height !== undefined)
+      || sceneScale !== 1;
+  }
+
+  private parsePresentationScale(raw: string | number | undefined, fallback: number): number {
+    if (typeof raw === "number") return Number.isFinite(raw) && raw > 0 ? raw : fallback;
+    if (typeof raw === "string") {
+      const ratio = raw.trim().match(/^([0-9]+(?:\.[0-9]+)?):([0-9]+(?:\.[0-9]+)?)$/);
+      if (ratio) {
+        const numerator = Number(ratio[1]);
+        const denominator = Number(ratio[2]);
+        const factor = numerator / denominator;
+        return Number.isFinite(factor) && factor > 0 ? factor : fallback;
+      }
+      const numeric = Number(raw.trim());
+      return Number.isFinite(numeric) && numeric > 0 ? numeric : fallback;
+    }
+    return fallback;
+  }
+
+  private renderPresentation(scene: ResolvedScene, options: RenderOptions): string {
+    const selectedView = options.viewId !== undefined ? scene.views?.[options.viewId] : undefined;
+    const objects = selectedView?.objects ?? scene.objects;
+    const objectList = Object.values(objects);
+    const scale = selectedView
+      ? this.parsePresentationScale(selectedView.scale, selectedView.scaleFactor ?? 1)
+      : this.parsePresentationScale(scene.scale, scene.scaleFactor ?? 1);
+    const bbox = selectedView
+      ? (objectList.length > 0 ? calculateBoundingBox(objects) : {
+          x: selectedView.bbox.x / scale,
+          y: selectedView.bbox.y / scale,
+          width: selectedView.bbox.width / scale,
+          height: selectedView.bbox.height / scale,
+        })
+      : (scene.bbox ?? { x: 0, y: 0, width: 0, height: 0 });
+    const padding = options.padding ?? scene.padding ?? 20;
+    const minAutoSize = options.minAutoSize ?? 0;
+    const origin = scene.origin ?? "top-left";
+    const originDx = origin === "center" ? -(bbox.x + bbox.width / 2) : 0;
+    const originDy = origin === "bottom-left"
+      ? -(bbox.y + bbox.height)
+      : origin === "center"
+        ? -(bbox.y + bbox.height / 2)
+        : 0;
+    const orientationSign = scene.orientation === "y-up" ? -1 : 1;
+    const projectedCorners = [
+      { x: (bbox.x + originDx) * scale, y: (bbox.y + originDy) * scale * orientationSign },
+      { x: (bbox.x + bbox.width + originDx) * scale, y: (bbox.y + originDy) * scale * orientationSign },
+      { x: (bbox.x + originDx) * scale, y: (bbox.y + bbox.height + originDy) * scale * orientationSign },
+      { x: (bbox.x + bbox.width + originDx) * scale, y: (bbox.y + bbox.height + originDy) * scale * orientationSign },
+    ];
+    const projectedMinX = Math.min(...projectedCorners.map((point) => point.x));
+    const projectedMinY = Math.min(...projectedCorners.map((point) => point.y));
+    const projectedWidth = Math.max(...projectedCorners.map((point) => point.x)) - projectedMinX;
+    const projectedHeight = Math.max(...projectedCorners.map((point) => point.y)) - projectedMinY;
+    const widthExplicit = scene.widthExplicit ?? scene.width !== undefined;
+    const heightExplicit = scene.heightExplicit ?? scene.height !== undefined;
+    const autoWidth = Math.max(projectedWidth, minAutoSize);
+    const autoHeight = Math.max(projectedHeight, minAutoSize);
+    const frameWidth = widthExplicit
+      ? scene.width!
+      : heightExplicit
+        ? Math.max(projectedWidth, minAutoSize) * (scene.height! > 2 * padding && projectedHeight > 0 ? (scene.height! - 2 * padding) / projectedHeight : 1)
+          + padding * 2
+        : autoWidth + padding * 2;
+    const frameHeight = heightExplicit
+      ? scene.height!
+      : widthExplicit
+        ? Math.max(projectedHeight, minAutoSize) * (scene.width! > 2 * padding && projectedWidth > 0 ? (scene.width! - 2 * padding) / projectedWidth : 1)
+          + padding * 2
+        : autoHeight + padding * 2;
+    const innerWidth = Math.max(frameWidth - padding * 2, 0);
+    const innerHeight = Math.max(frameHeight - padding * 2, 0);
+    const alignment = scene.alignment ?? "center";
+    const horizontal = alignment.endsWith("Left") || alignment === "topLeft" || alignment === "bottomLeft" || alignment === "centerLeft"
+      ? 0
+      : alignment.endsWith("Right") || alignment === "topRight" || alignment === "bottomRight" || alignment === "centerRight"
+        ? innerWidth - projectedWidth
+        : (innerWidth - projectedWidth) / 2;
+    const vertical = alignment.startsWith("top") || alignment === "topLeft" || alignment === "topRight" || alignment === "topCenter"
+      ? 0
+      : alignment.startsWith("bottom") || alignment === "bottomLeft" || alignment === "bottomRight" || alignment === "bottomCenter"
+        ? innerHeight - projectedHeight
+        : (innerHeight - projectedHeight) / 2;
+    const tx = padding + horizontal - projectedMinX;
+    const ty = padding + vertical - projectedMinY;
+    const renderScene = {
+      ...scene,
+      objects,
+      bbox,
+      __physicalPreview: true,
+      __viewScale: scale,
+    } as any;
+    const childIds = new Set<string>();
+    objectList.forEach((obj: any) => {
+      if (obj.type !== "clone" && Array.isArray(obj.children)) {
+        obj.children.forEach((childId: string) => childIds.add(childId));
+      }
+    });
+    const rootObjects = objectList.filter((obj) => !childIds.has(obj.id));
+    const elements = rootObjects
+      .map((obj) => this.renderRecursive(obj, renderScene, {}, options.showAnchors ?? false))
+      .filter(Boolean);
+    const violationElements: string[] = [];
+    if (scene.violations) {
+      scene.violations.forEach((v: any) => {
+        if (!v.visualHelper) return;
+        const { x1, y1, x2, y2 } = v.visualHelper;
+        violationElements.push(`<g class="violation-indicator violation-${escapeXml(v.type)}" opacity="0.8"><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="red" stroke-width="1.5" stroke-dasharray="4 2" vector-effect="non-scaling-stroke" /></g>`);
+      });
+    }
+    const transform = `translate(${tx}, ${ty}) scale(1, ${orientationSign}) translate(${originDx * scale}, ${originDy * scale}) scale(${scale})`;
+    const metadata = renderAccessibleMetadata(options);
+    let svgWidth = "100%";
+    let svgHeight = "";
+    if (options.physicalMode && scene.unit && scene.unit !== "px") {
+      const u = scene.unit === "m" ? "mm" : scene.unit;
+      const multiplier = scene.unit === "m" ? 1000 : 1;
+      svgWidth = `${frameWidth * multiplier}${u}`;
+      svgHeight = ` height="${frameHeight * multiplier}${u}"`;
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${frameWidth} ${frameHeight}" width="${svgWidth}"${svgHeight} style="display: block;" overflow="visible" preserveAspectRatio="xMidYMid meet">
+${metadata ? `  ${metadata}\n` : ""}  <defs>
+    <marker id="arrow-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse"><path d="M 0 0 L 6 3 L 0 6 z" fill="red" /></marker>
+    <marker id="arrow-green" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse"><path d="M 0 0 L 6 3 L 0 6 z" fill="green" /></marker>
+  </defs>
+  <g transform="${transform}">
+    ${elements.join("\n    ")}
+    ${violationElements.join("\n    ")}
+    ${this.debugElements.join("\n    ")}
+  </g>
+</svg>`;
+  }
+
   render(scene: ResolvedScene, options: RenderOptions = {}): string {
     this.options = options;
     validateRenderOptions(options);
@@ -65,6 +210,10 @@ export class SVGRenderer implements Renderer<string> {
         throw new SVGRenderError("MISSING_SHEET", `Unknown sheet \"${options.sheetId}\"`);
       }
       return this.renderSheet(scene, options.sheetId, options);
+    }
+
+    if (this.shouldUsePresentationPath(scene, options)) {
+      return this.renderPresentation(scene, options);
     }
 
     const padding = options.padding ?? scene.padding ?? 20;

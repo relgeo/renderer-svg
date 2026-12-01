@@ -5,6 +5,10 @@ export type RoleVisibilityOptions = {
 };
 export interface RenderOptions extends RoleVisibilityOptions {
   padding?: number;
+  /** Optional explicit view selection; unknown ids fall back to whole-scene mode. */
+  viewId?: string;
+  /** Minimum auto-sized content dimension before fixed padding is added. */
+  minAutoSize?: number;
   showAnchors?: boolean;
   sheetId?: string;
   hairline?: boolean;
