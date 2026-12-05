@@ -148,7 +148,8 @@ describe("Plan 17 SVG render/export contract", () => {
     // 20 so the resulting visible radius remains 5 (diameter 10).
     expect(markerRadius * 0.25).toBe(5);
     expect(svg).toContain('data-screen-space-size="text"');
-    expect(svg).toContain('font-size="18px"');
+    const textSize = Number(svg.match(/data-screen-space-size="text"[^>]*font-size="([^"]+)px"/)?.[1]);
+    expect(textSize * 0.25).toBe(18);
   });
 
   it("explicit DSL visibility wins over role configuration, while hidden remains a line", () => {
