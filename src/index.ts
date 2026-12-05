@@ -7,6 +7,15 @@ import { escapeXml } from "./escape";
 
 const ACTIVE_REL_GEO_VERSION = "0.5";
 
+type SceneWithAuthorship = ResolvedScene & {
+  scaleExplicit?: boolean;
+  alignmentExplicit?: boolean;
+};
+
+function withAuthorship(scene: ResolvedScene): SceneWithAuthorship {
+  return scene as SceneWithAuthorship;
+}
+
 function renderAccessibleMetadata(options: RenderOptions): string {
   const title = options.title?.trim();
   const description = options.description?.trim();
@@ -77,11 +86,12 @@ function requestOptions(scene: ResolvedScene, options: RenderOptions, request: R
   if (metadata?.description !== undefined && mapped.description === undefined) mapped.description = metadata.description;
   if (exportConfig?.background !== undefined) mapped.__background = exportConfig.background;
 
-  const nextScene: ResolvedScene = { ...scene };
+  const sceneWithAuthorship = withAuthorship(scene);
+  const nextScene: SceneWithAuthorship = { ...sceneWithAuthorship };
   const dslWidthExplicit = scene.widthExplicit ?? scene.width !== undefined;
   const dslHeightExplicit = scene.heightExplicit ?? scene.height !== undefined;
-  const dslScaleExplicit = scene.scaleExplicit ?? (scene.scale !== undefined && scene.scale !== '1:1');
-  const dslAlignmentExplicit = scene.alignmentExplicit ?? (scene.alignment !== undefined && scene.alignment !== 'center');
+  const dslScaleExplicit = sceneWithAuthorship.scaleExplicit ?? (scene.scale !== undefined && scene.scale !== '1:1');
+  const dslAlignmentExplicit = sceneWithAuthorship.alignmentExplicit ?? (scene.alignment !== undefined && scene.alignment !== 'center');
   if (frame?.width !== undefined && !dslWidthExplicit) {
     nextScene.width = frame.width;
     nextScene.widthExplicit = true;
