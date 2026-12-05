@@ -187,7 +187,7 @@ export function getTransformString(transform: ResolvedTransform): string {
     return parts.length > 0 ? `transform="${parts.join(" ")}"` : "";
 }
 
-export function renderAnchors(obj: ResolvedObject, scene?: any): string {
+export function renderAnchors(obj: ResolvedObject, scene?: any, markerDiameter?: number): string {
     const anchors: { x: number, y: number, name: string }[] = [];
     if (obj.type === "rect") {
       anchors.push({ x: obj.x, y: obj.y, name: "topLeft" });
@@ -214,11 +214,22 @@ export function renderAnchors(obj: ResolvedObject, scene?: any): string {
     const bbox = scene?.bbox;
     const maxDim = bbox ? Math.hypot(bbox.width, bbox.height) : 100;
     const scaleRef = maxDim > 0 ? maxDim : 100;
-    const r = Math.max(scaleRef * 0.005, 0.5);
+    const presentationScale = scene?.__physicalPreview === true
+        && typeof scene?.__viewScale === "number"
+        && Number.isFinite(scene.__viewScale)
+        && scene.__viewScale > 0
+        ? scene.__viewScale
+        : 1;
+    const r = markerDiameter !== undefined
+        ? markerDiameter / (2 * presentationScale)
+        : Math.max(scaleRef * 0.005, 0.5);
     const strokeW = Math.max(scaleRef * 0.0016, 0.2);
+    const screenSpaceMarker = markerDiameter !== undefined
+        ? ' data-screen-space-size="marker"'
+        : '';
 
     let result = anchors.map(a => 
-      `<circle cx="${a.x}" cy="${a.y}" r="${r}" fill="rgba(255, 126, 0, 0.4)" stroke="#ff7e00" stroke-width="${strokeW}" vector-effect="non-scaling-stroke">
+      `<circle${screenSpaceMarker} cx="${a.x}" cy="${a.y}" r="${r}" fill="rgba(255, 126, 0, 0.4)" stroke="#ff7e00" stroke-width="${strokeW}" vector-effect="non-scaling-stroke">
          <title>${escapeXml(obj.id)}.${escapeXml(a.name)}</title>
        </circle>`
     ).join("");

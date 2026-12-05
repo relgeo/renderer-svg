@@ -25,7 +25,7 @@ function normalizeAngleSweep(start: number, end: number): number {
     return sweep;
 }
 
-function getPhysicalPresentationalScale(scene: any): number {
+export function getPhysicalPresentationalScale(scene: any): number {
     const scale = scene?.__viewScale;
     if (scene?.__physicalPreview === true && typeof scale === "number" && Number.isFinite(scale) && scale > 0) {
         return scale;
@@ -331,6 +331,9 @@ export function renderDimension(obj: any, commonAttr: string, scene: any): strin
     const arrLBase = finitePositive(obj.meta?.arrowSize, defArrowL);
     const arrL = arrLBase / presentationalScale;
     const arrW = arrL / 3;
+    const arrowheadScreenSpace = obj.meta?.screenSpaceArrowhead === true
+        ? ' data-screen-space-size="arrowhead"'
+        : '';
     const defFontSize = Math.max(scaleRef * 0.04, 1);
     const fontSizeBase = finitePositive(obj.meta?.fontSize, defFontSize);
     const fontSize = fontSizeBase / presentationalScale;
@@ -398,8 +401,8 @@ export function renderDimension(obj: any, commonAttr: string, scene: any): strin
             const w22x = d2x - arrL * ux - arrW * vx;
             const w22y = d2y - arrL * uy - arrW * vy;
 
-            html += `<path d="M ${d1x} ${d1y} L ${w11x} ${w11y} L ${w12x} ${w12y} Z" fill="${arrowFill}" stroke="none" />`;
-            html += `<path d="M ${d2x} ${d2y} L ${w21x} ${w21y} L ${w22x} ${w22y} Z" fill="${arrowFill}" stroke="none" />`;
+            html += `<path${arrowheadScreenSpace} d="M ${d1x} ${d1y} L ${w11x} ${w11y} L ${w12x} ${w12y} Z" fill="${arrowFill}" stroke="none" />`;
+            html += `<path${arrowheadScreenSpace} d="M ${d2x} ${d2y} L ${w21x} ${w21y} L ${w22x} ${w22y} Z" fill="${arrowFill}" stroke="none" />`;
 
             // Draw label
             const cx = (d1x + d2x) / 2;
@@ -436,7 +439,7 @@ export function renderDimension(obj: any, commonAttr: string, scene: any): strin
             const w1y = py - arrL * uy + arrW * vy;
             const w2x = px - arrL * ux - arrW * vx;
             const w2y = py - arrL * uy - arrW * vy;
-            html += `<path d="M ${px} ${py} L ${w1x} ${w1y} L ${w2x} ${w2y} Z" fill="${arrowFill}" stroke="none" />`;
+            html += `<path${arrowheadScreenSpace} d="M ${px} ${py} L ${w1x} ${w1y} L ${w2x} ${w2y} Z" fill="${arrowFill}" stroke="none" />`;
 
             const ex = px + arrL * 1.5 * ux;
             const ey = py + arrL * 1.5 * uy;
@@ -453,13 +456,13 @@ export function renderDimension(obj: any, commonAttr: string, scene: any): strin
             const w1y = py - arrL * uy + arrW * vy;
             const w2x = px - arrL * ux - arrW * vx;
             const w2y = py - arrL * uy - arrW * vy;
-            html += `<path d="M ${px} ${py} L ${w1x} ${w1y} L ${w2x} ${w2y} Z" fill="${arrowFill}" stroke="none" />`;
+            html += `<path${arrowheadScreenSpace} d="M ${px} ${py} L ${w1x} ${w1y} L ${w2x} ${w2y} Z" fill="${arrowFill}" stroke="none" />`;
 
             const w3x = p2x + arrL * ux + arrW * vx;
             const w3y = p2y + arrL * uy + arrW * vy;
             const w4x = p2x + arrL * ux - arrW * vx;
             const w4y = p2y + arrL * uy - arrW * vy;
-            html += `<path d="M ${p2x} ${p2y} L ${w3x} ${w3y} L ${w4x} ${w4y} Z" fill="${arrowFill}" stroke="none" />`;
+            html += `<path${arrowheadScreenSpace} d="M ${p2x} ${p2y} L ${w3x} ${w3y} L ${w4x} ${w4y} Z" fill="${arrowFill}" stroke="none" />`;
 
             const ex = px + arrL * 1.5 * ux;
             const ey = py + arrL * 1.5 * uy;
@@ -523,6 +526,9 @@ export function renderAnnotation(obj: any, commonAttr: string, scene: any): stri
     const arrLBase = finitePositive(obj.meta?.arrowSize, defArrowL);
     const arrL = arrLBase / presentationalScale;
     const arrW = arrL / 3;
+    const arrowheadScreenSpace = obj.meta?.screenSpaceArrowhead === true
+        ? ' data-screen-space-size="arrowhead"'
+        : '';
     const defFontSize = Math.max(scaleRef * 0.04, 1);
     const fontSizeBase = finitePositive(obj.meta?.fontSize, defFontSize);
     const fontSize = fontSizeBase / presentationalScale;
@@ -547,7 +553,7 @@ export function renderAnnotation(obj: any, commonAttr: string, scene: any): stri
             const w1y = from.y - arrL * uy + arrW * vy;
             const w2x = from.x - arrL * ux - arrW * vx;
             const w2y = from.y - arrL * uy - arrW * vy;
-            arrowPath = `<path d="M ${from.x} ${from.y} L ${w1x} ${w1y} L ${w2x} ${w2y} Z" fill="${arrowFill}" stroke="none" />`;
+            arrowPath = `<path${arrowheadScreenSpace} d="M ${from.x} ${from.y} L ${w1x} ${w1y} L ${w2x} ${w2y} Z" fill="${arrowFill}" stroke="none" />`;
         }
         const text = String(obj.text || "");
         const lines = text.split("\n");

@@ -1,7 +1,7 @@
 import { ResolvedScene, ResolvedObject, calculateBoundingBox } from "@relgeo/geometry";
 import { Renderer, RenderOptions, SVGRenderError } from "./types";
 import { getSVGRendererCapabilities, isObjectVisible, resolveObjectMeta, resolveRenderPolicy, validateRenderRequest, type InternalRenderOptions, type RenderRequest } from "./policy";
-import { renderPrimitive } from "./primitives";
+import { getPhysicalPresentationalScale, renderPrimitive } from "./primitives";
 import { getCommonAttributes, getMetadataAttributes, getSafeOpacity, getTransformString, renderAnchors } from "./utils";
 import { escapeXml } from "./escape";
 
@@ -433,14 +433,21 @@ ${background}
     const policy = this.options.__policy ?? resolveRenderPolicy(scene);
     if (!isObjectVisible(effectiveObj, policy, this.options)) return "";
 
-    if (obj.type === "point" && meta.pointShape === undefined) {
-      meta.pointShape = this.options.pointShape || "plus";
+    if (obj.type === "point") {
+      if (meta.role === undefined) meta.role = "point";
+      if (meta.pointShape === undefined) meta.pointShape = this.options.pointShape || "plus";
     }
 
     const isDimension = obj.type === "dimension" || meta.role === "dimension";
     if (isDimension && !meta.role) meta.role = "dimension";
     
     const isAnnotation = obj.type === "annotation" || meta.role === "annotation";
+    if (policy.mode !== "RenderedView" && (isDimension || isAnnotation)) {
+      // Work-preview arrowheads use the consumer's screen-space size. Preserve
+      // authored arrow size for RenderedView output.
+      meta.arrowSize = policy.screenSpace.arrowheadSize;
+      meta.screenSpaceArrowhead = true;
+    }
 
     if (!idPrefix && this.renderedIds.has(obj.id)) return "";
     if (!idPrefix) this.renderedIds.add(obj.id);
@@ -476,7 +483,7 @@ ${background}
 
     const resolvedMeta = resolveObjectMeta({ ...obj, meta } as ResolvedObject, scene, policy);
     const commonAttr = getCommonAttributes(fullId, resolvedMeta, this.options, obj.type, scene, { ...obj, meta: resolvedMeta } as ResolvedObject);
-    const primitiveHtml = renderPrimitive(obj, commonAttr, resolvedMeta, { ...scene, __policy: policy, __viewScale: (scene as any).__viewScale, __physicalPreview: (scene as any).__physicalPreview } as any);
+    const primitiveHtml = renderPrimitive({ ...obj, meta: resolvedMeta } as ResolvedObject, commonAttr, resolvedMeta, { ...scene, __policy: policy, __viewScale: (scene as any).__viewScale, __physicalPreview: (scene as any).__physicalPreview } as any);
     if (!primitiveHtml) {
       throw new SVGRenderError("UNSUPPORTED_RESOLVED_SHAPE", `Unsupported resolved shape \"${obj.type}\" for object \"${obj.id}\"`);
     }
@@ -489,15 +496,23 @@ ${background}
       const sceneBbox = scene.bbox;
       const maxDim = sceneBbox ? Math.hypot(sceneBbox.width, sceneBbox.height) : 100;
       const scaleRef = maxDim > 0 ? maxDim : 100;
-      const defFontSize = Math.max(scaleRef * 0.03, 1);
+      const configuredFontSize = policy.mode === "RenderedView"
+        ? undefined
+        : policy.screenSpace.nonObjectTextSize / getPhysicalPresentationalScale(scene);
+      const defFontSize = configuredFontSize ?? Math.max(scaleRef * 0.03, 1);
       
       const bbox = calculateBoundingBox({ [obj.id]: obj });
       const labelText = resolvedMeta.label || obj.id;
-      finalHtml += `\n<text x="${bbox.x + bbox.width / 2}" y="${bbox.y - defFontSize * 0.5}" font-size="${defFontSize}px" fill="fuchsia" text-anchor="middle" font-family="monospace">${escapeXml(String(labelText))}</text>`;
+      const screenSpaceText = configuredFontSize !== undefined ? ' data-screen-space-size="text"' : '';
+      finalHtml += `\n<text${screenSpaceText} x="${bbox.x + bbox.width / 2}" y="${bbox.y - defFontSize * 0.5}" font-size="${defFontSize}px" fill="fuchsia" text-anchor="middle" font-family="monospace">${escapeXml(String(labelText))}</text>`;
     }
 
     if (showAnchors || this.options.showAnchors) {
-      finalHtml += renderAnchors(obj, scene);
+      finalHtml += renderAnchors(
+        obj,
+        scene,
+        policy.mode === "RenderedView" ? undefined : policy.screenSpace.markerSize,
+      );
     }
 
     if (obj.transform) {
