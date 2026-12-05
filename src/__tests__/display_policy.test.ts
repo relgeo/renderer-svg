@@ -107,6 +107,51 @@ describe("Plan 17 SVG render/export contract", () => {
     expect(svg).toContain("<desc>Stable output</desc>");
   });
 
+  it("uses configured arrowhead size only for work preview", () => {
+    const dimensionScene = scene({
+      objects: {
+        dim: {
+          id: "dim",
+          type: "dimension",
+          kind: "linear",
+          from: { x: 0, y: 0 },
+          to: { x: 20, y: 0 },
+          offset: 5,
+          text: "20mm",
+          meta: { role: "dimension" },
+        },
+      },
+    });
+    const preview = renderToSVG(dimensionScene, {
+      mode: "Linework",
+      preview: { screenSpace: { arrowheadSize: 12 } },
+    });
+    const output = renderToSVG(dimensionScene, { mode: "RenderedView" });
+
+    expect(preview.match(/data-screen-space-size="arrowhead"/g)).toHaveLength(2);
+    expect(output).not.toContain('data-screen-space-size="arrowhead"');
+  });
+
+  it("uses configured screen-space size for renderer anchors and labels", () => {
+    const svg = renderToSVG(scene(), {
+      mode: "Linework",
+      preview: { screenSpace: { markerSize: 10, nonObjectTextSize: 18 } },
+      showAnchors: true,
+      showLabels: true,
+    });
+
+    expect(svg).toContain('data-screen-space-size="marker"');
+    const markerRadius = Number(
+      svg.match(/data-screen-space-size="marker"[^>]*\br="([^"]+)"/)?.[1],
+    );
+    // The scene fixture is scaled to 1:4. The local-space radius is therefore
+    // 20 so the resulting visible radius remains 5 (diameter 10).
+    expect(markerRadius * 0.25).toBe(5);
+    expect(svg).toContain('data-screen-space-size="text"');
+    const textSize = Number(svg.match(/data-screen-space-size="text"[^>]*font-size="([^"]+)px"/)?.[1]);
+    expect(textSize * 0.25).toBe(18);
+  });
+
   it("explicit DSL visibility wins over role configuration, while hidden remains a line", () => {
     const svg = renderToSVG(scene({
       objects: {
