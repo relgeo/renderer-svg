@@ -141,7 +141,12 @@ describe("Plan 17 SVG render/export contract", () => {
     });
 
     expect(svg).toContain('data-screen-space-size="marker"');
-    expect(svg).toContain('r="5"');
+    const markerRadius = Number(
+      svg.match(/data-screen-space-size="marker"[^>]*\br="([^"]+)"/)?.[1],
+    );
+    // The scene fixture is scaled to 1:4. The local-space radius is therefore
+    // 20 so the resulting visible radius remains 5 (diameter 10).
+    expect(markerRadius * 0.25).toBe(5);
     expect(svg).toContain('data-screen-space-size="text"');
     expect(svg).toContain('font-size="18px"');
   });
