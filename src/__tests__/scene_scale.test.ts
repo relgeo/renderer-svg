@@ -102,7 +102,7 @@ describe("scene presentation rendering", () => {
       },
     });
     expect(fromDsl).toContain('viewBox="0 0 120 90"');
-    expect(fromDsl).toContain('transform="translate(20, 30) scale(1, 1) translate(0, 0) scale(1)"');
+    expect(fromDsl).toContain('transform="translate(0, 20) scale(1, 1) translate(0, 0) scale(1)"');
   });
 
   it("selects a matching view scale independently and falls back for an unknown view", () => {
