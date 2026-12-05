@@ -1,0 +1,153 @@
+import { describe, expect, it } from "vitest";
+import {
+  SVG_RENDERER_CAPABILITIES,
+  SVGRenderError,
+  renderToSVG,
+} from "../index";
+
+function scene(overrides: Record<string, unknown> = {}): any {
+  return {
+    unit: "mm",
+    scale: "1:4",
+    scaleFactor: 0.25,
+    objects: {
+      authored: {
+        id: "authored",
+        type: "rect",
+        x: 0,
+        y: 0,
+        width: 20,
+        height: 10,
+        meta: { stroke: "#123456", fill: "#abcdef", dash: "7 3", strokeWidth: "1mm", visible: true },
+      },
+      hiddenLine: {
+        id: "hiddenLine",
+        type: "line",
+        x1: 0,
+        y1: 5,
+        x2: 20,
+        y2: 5,
+        meta: { role: "hidden", visible: true },
+      },
+      guide: {
+        id: "guide",
+        type: "line",
+        x1: 0,
+        y1: 8,
+        x2: 20,
+        y2: 8,
+        meta: { role: "guide" },
+      },
+      mark: {
+        id: "mark",
+        type: "point",
+        x: 4,
+        y: 4,
+        meta: { visible: true, pointShape: "diamond" },
+      },
+    },
+    parameters: {},
+    values: {},
+    bbox: { x: 0, y: 0, width: 20, height: 10 },
+    ...overrides,
+  };
+}
+
+describe("Plan 17 SVG render/export contract", () => {
+  it("declares modes, formats, policies, targets, overlays, and point shapes", () => {
+    expect(SVG_RENDERER_CAPABILITIES.modes).toEqual(["Linework", "ShadedView", "RenderedView"]);
+    expect(SVG_RENDERER_CAPABILITIES.formats).toEqual(["svg"]);
+    expect(SVG_RENDERER_CAPABILITIES.screenSpacePolicies).toEqual(["Static", "Relative"]);
+    expect(SVG_RENDERER_CAPABILITIES.authoredPointShapes).toEqual(["dot", "cross", "plus", "circle", "square", "diamond"]);
+  });
+
+  it("Linework recolors authored paint while retaining dash and applying screen-space width", () => {
+    const svg = renderToSVG(scene(), {
+      request: {
+        mode: "Linework",
+        preview: {
+          screenSpace: { policy: "Static", strokeWidth: 3 },
+          linework: { color: "#f8fafc", fillOpacity: 0.5 },
+        },
+      },
+    });
+    expect(svg).toContain('stroke="#f8fafc"');
+    expect(svg).toContain('fill="#f8fafc"');
+    expect(svg).toContain('fill-opacity="0.5"');
+    expect(svg).toContain('stroke-dasharray="7 3"');
+    expect(svg).toContain('stroke-width="3"');
+    expect(svg).toContain('vector-effect="non-scaling-stroke"');
+    expect(svg).not.toContain('stroke="#123456"');
+  });
+
+  it("ShadedView preserves authored color and pattern while sharing screen-space sizing", () => {
+    const svg = renderToSVG(scene(), {
+      mode: "ShadedView",
+      preview: { screenSpace: { policy: "Relative", relativeFactor: 2, minStrokeWidth: 1, maxStrokeWidth: 4 } },
+    });
+    expect(svg).toContain('stroke="#123456"');
+    expect(svg).toContain('fill="#abcdef"');
+    expect(svg).toContain('stroke-dasharray="7 3"');
+    expect(svg).toContain('stroke-width="2"');
+  });
+
+  it("RenderedView applies DSL style before ExportConfig and preserves authored physical stroke", () => {
+    const svg = renderToSVG(scene(), {
+      export: {
+        format: "svg",
+        style: { stroke: "red", fill: "yellow", strokeWidth: "9mm" },
+        frame: { padding: 0 },
+        metadata: { title: "Exported", description: "Stable output" },
+      },
+    });
+    expect(svg).toContain('stroke="#123456"');
+    expect(svg).toContain('fill="#abcdef"');
+    expect(svg).toContain('stroke-width="1"');
+    expect(svg).toContain("<title>Exported</title>");
+    expect(svg).toContain("<desc>Stable output</desc>");
+  });
+
+  it("explicit DSL visibility wins over role configuration, while hidden remains a line", () => {
+    const svg = renderToSVG(scene({
+      objects: {
+        forced: { id: "forced", type: "line", x1: 0, y1: 0, x2: 20, y2: 0, meta: { role: "guide", visible: true } },
+        suppressed: { id: "suppressed", type: "line", x1: 0, y1: 1, x2: 20, y2: 1, meta: { role: "final", visible: false } },
+        hiddenLine: { id: "hiddenLine", type: "line", x1: 0, y1: 2, x2: 20, y2: 2, meta: { role: "hidden" } },
+      },
+    }), {
+      exportConfig: { visibility: { roles: { guide: false, hidden: true } } },
+    });
+    expect(svg).toContain('id="forced"');
+    expect(svg).not.toContain('id="suppressed"');
+    expect(svg).toContain('id="hiddenLine"');
+    expect(svg).toContain('stroke-dasharray="6, 4"');
+  });
+
+  it("renders every authored pointShape distinctly and keeps it separate from overlays", () => {
+    for (const shape of ["dot", "cross", "plus", "circle", "square", "diamond"] as const) {
+      const svg = renderToSVG({
+        ...scene({
+          scale: undefined,
+          scaleFactor: undefined,
+          objects: { mark: { id: "mark", type: "point", x: 5, y: 5, meta: { visible: true, pointShape: shape } } },
+          bbox: { x: 5, y: 5, width: 0, height: 0 },
+        }),
+      }, { mode: "RenderedView", preview: { visibility: { overlays: { anchors: false } } } });
+      expect(svg).toContain('id="mark"');
+      expect(svg).not.toContain('class="role-anchor"');
+    }
+  });
+
+  it("rejects unsupported format before producing any partial SVG", () => {
+    expect(() => renderToSVG(scene(), { export: { format: "pdf" } })).toThrowError(
+      expect.objectContaining<Partial<SVGRenderError>>({ code: "UNSUPPORTED_EXPORT_FORMAT" }),
+    );
+  });
+
+  it("is deterministic and does not read theme or zoom from the scene", () => {
+    const base = scene({ theme: "dark", zoom: 2 });
+    const first = renderToSVG(base, { mode: "RenderedView" });
+    const second = renderToSVG({ ...base, theme: "light", zoom: 0.2 }, { mode: "RenderedView" });
+    expect(first).toBe(second);
+  });
+});

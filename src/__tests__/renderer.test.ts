@@ -76,8 +76,8 @@ describe("renderer", () => {
     const scene: ResolvedScene = {
       unit: "px",
       objects: {
-        A: { id: "A", type: "point", x: 0, y: 0 },
-        B: { id: "B", type: "point", x: 100, y: 100 },
+        A: { id: "A", type: "point", x: 0, y: 0, meta: { visible: true } },
+        B: { id: "B", type: "point", x: 100, y: 100, meta: { visible: true } },
       },
       parameters: {},
       values: {},
@@ -1446,7 +1446,7 @@ describe("renderer", () => {
           type: "point",
           x: 20,
           y: 20,
-          meta: { role: "final", pointShape: "circle", pointSize: 4, fill: "#111827" },
+          meta: { role: "final", visible: true, pointShape: "circle", pointSize: 4, fill: "#111827" },
         },
       },
       parameters: {},
@@ -1464,7 +1464,7 @@ describe("renderer", () => {
               type: "point",
               x: 20,
               y: 20,
-              meta: { role: "final", pointShape: "circle", pointSize: 4, fill: "#111827" },
+              meta: { role: "final", visible: true, pointShape: "circle", pointSize: 4, fill: "#111827" },
             },
           },
           bbox: { x: 40, y: 40, width: 2, height: 2 },

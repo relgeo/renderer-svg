@@ -120,10 +120,25 @@ export function renderPoint(obj: ResolvedPoint, commonAttr: string, meta: any, s
     }
     size = size / presentationalScale;
     
-    if (meta.pointShape === "circle") {
+    const shape = meta.pointShape ?? "plus";
+    if (shape === "dot") {
+        const dotAttr = commonAttr.replace(/fill="none"/, 'fill="black"').replace(/stroke="black"/, 'stroke="none"');
+        return `<circle cx="${obj.x}" cy="${obj.y}" r="${size}" ${dotAttr} />`;
+    }
+    if (shape === "circle") {
         return `<circle cx="${obj.x}" cy="${obj.y}" r="${size}" ${commonAttr} />`;
     }
-    
+    if (shape === "square") {
+        return `<rect x="${obj.x - size}" y="${obj.y - size}" width="${size * 2}" height="${size * 2}" ${commonAttr} />`;
+    }
+    if (shape === "diamond") {
+        const d = `M ${obj.x} ${obj.y - size} L ${obj.x + size} ${obj.y} L ${obj.x} ${obj.y + size} L ${obj.x - size} ${obj.y} Z`;
+        return `<path d="${d}" ${commonAttr} />`;
+    }
+    if (shape === "cross") {
+        const d = `M ${obj.x - size} ${obj.y - size} L ${obj.x + size} ${obj.y + size} M ${obj.x + size} ${obj.y - size} L ${obj.x - size} ${obj.y + size}`;
+        return `<path d="${d}" ${commonAttr} />`;
+    }
     const d = `M ${obj.x - size} ${obj.y} L ${obj.x + size} ${obj.y} M ${obj.x} ${obj.y - size} L ${obj.x} ${obj.y + size}`;
     return `<path d="${d}" ${commonAttr} />`;
 }

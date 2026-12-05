@@ -68,6 +68,43 @@ describe("scene presentation rendering", () => {
     expect(svg).toContain('viewBox="0 0 44 44"');
   });
 
+  it("uses ExportConfig values only when the DSL did not author them", () => {
+    const implicit = rectScene({ scale: "1:1", scaleFactor: 1, scaleExplicit: false, alignmentExplicit: false });
+    const fromExport = renderToSVG(implicit, {
+      request: {
+        export: {
+          scale: "1:2",
+          frame: { width: 120, height: 90, padding: 5, alignment: "topLeft" },
+        },
+      },
+    });
+    expect(fromExport).toContain('viewBox="0 0 120 90"');
+    expect(fromExport).toContain("scale(0.5)");
+    expect(fromExport).toContain('transform="translate(5, 5) scale(1, 1) translate(0, 0) scale(0.5)"');
+
+    const explicit = rectScene({
+      scale: "1:1",
+      scaleFactor: 1,
+      scaleExplicit: true,
+      alignment: "bottomRight",
+      alignmentExplicit: true,
+      width: 120,
+      height: 90,
+      widthExplicit: true,
+      heightExplicit: true,
+    });
+    const fromDsl = renderToSVG(explicit, {
+      request: {
+        export: {
+          scale: "1:2",
+          frame: { width: 300, height: 200, alignment: "topLeft" },
+        },
+      },
+    });
+    expect(fromDsl).toContain('viewBox="0 0 120 90"');
+    expect(fromDsl).toContain('transform="translate(20, 30) scale(1, 1) translate(0, 0) scale(1)"');
+  });
+
   it("selects a matching view scale independently and falls back for an unknown view", () => {
     const svg = renderToSVG({
       ...rectScene({ scale: "1:4", scaleFactor: 0.25, padding: 5 }),

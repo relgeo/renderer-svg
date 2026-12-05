@@ -66,7 +66,7 @@ objects: {}
       unit: "px",
       objects: {
         G1: { id: "G1", type: "group", children: ["A"], meta: { opacity: 0.5 } },
-        A: { id: "A", type: "point", x: 10, y: 10, meta: { opacity: 0.8 } },
+        A: { id: "A", type: "point", x: 10, y: 10, meta: { visible: true, opacity: 0.8 } },
       }
     };
     const svg = renderToSVG(scene);

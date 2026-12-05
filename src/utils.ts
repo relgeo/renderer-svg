@@ -1,6 +1,7 @@
 import type { ResolvedObject, ResolvedTransform } from "@relgeo/geometry";
 import { escapeXml } from "./escape";
 import type { RenderOptions } from "./types";
+import { authoredStrokeWidth, type InternalRenderOptions } from "./policy";
 
 export function getMetadataAttributes(meta: any, obj?: ResolvedObject): string {
     const attrs: string[] = [];
@@ -61,10 +62,10 @@ export function getCommonAttributes(id: string, meta: any, options: RenderOption
             fillMode = "none";
         }
     } else if (objType === "point") {
-        if (meta.pointShape === "circle") {
+        if (meta.pointShape === "dot") {
             if (meta.stroke === undefined && meta.fill === undefined) {
                 strokeColor = "none";
-                fillMode = "#000000"; // default solid dot
+                fillMode = "#000000";
             } else if (meta.stroke !== undefined && meta.fill === undefined) {
                 fillMode = "none";
             } else if (meta.stroke === undefined && meta.fill !== undefined) {
@@ -110,8 +111,9 @@ export function getCommonAttributes(id: string, meta: any, options: RenderOption
 
     const roleClass = `role-${escapeXml(meta.role || "final")}`;
 
+    const policy = (options as InternalRenderOptions).__policy;
     const globalHairline = options.hairline ?? false;
-    const globalNonScaling = options.nonScalingStroke ?? (options.physicalMode ? false : true);
+    const globalNonScaling = options.nonScalingStroke ?? (policy !== undefined ? true : (options.physicalMode ? false : true));
     const allowAutoNonScaling = options.nonScalingStroke !== false;
     const hairlineWidth = options.hairlineWidth ?? 0.5;
 
@@ -138,8 +140,7 @@ export function getCommonAttributes(id: string, meta: any, options: RenderOption
 
     let resolvedWidth = explicitStrokeWidth;
     if (resolvedWidth !== undefined) {
-      const parsedWidth = parseFloat(String(resolvedWidth));
-      resolvedWidth = Number.isFinite(parsedWidth) && parsedWidth >= 0 ? parsedWidth : undefined;
+      resolvedWidth = authoredStrokeWidth(resolvedWidth, scene?.unit ?? "px", scene?.unit ?? "px");
     }
     if (isHairline) {
       resolvedWidth = hairlineWidth;
@@ -148,12 +149,15 @@ export function getCommonAttributes(id: string, meta: any, options: RenderOption
     }
     const strokeWidth = escapeXml(resolvedWidth);
     const vectorEffect = isNonScaling ? ` vector-effect="non-scaling-stroke"` : "";
+    const fillOpacity = meta.fillOpacity !== undefined
+      ? ` fill-opacity="${escapeXml(getSafeOpacity(meta.fillOpacity))}"`
+      : "";
     const metadataAttrs = getMetadataAttributes(meta, obj);
     const previewStrokeAttrs = hasVisibleStroke
       ? ` data-preview-stroke="visible" data-preview-stroke-source="${explicitStrokeWidth !== undefined ? "explicit" : "default"}"`
       : ` data-preview-stroke="none"`;
 
-    return `id="${escapeXml(id)}" class="${roleClass}"${metadataAttrs}${previewStrokeAttrs} stroke="${stroke}" fill="${fill}" stroke-width="${strokeWidth}" opacity="${opacity}" ${dash}${fontAttrs}${vectorEffect}`;
+    return `id="${escapeXml(id)}" class="${roleClass}"${metadataAttrs}${previewStrokeAttrs} stroke="${stroke}" fill="${fill}"${fillOpacity} stroke-width="${strokeWidth}" opacity="${opacity}" ${dash}${fontAttrs}${vectorEffect}`;
 }
 
 export function getTransformString(transform: ResolvedTransform): string {

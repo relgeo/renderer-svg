@@ -1,9 +1,21 @@
 import { ResolvedObject, ResolvedScene, ResolvedTransform, TechnicalRole } from "@relgeo/geometry";
+import type { ExportConfig, PreviewConfig, RenderMode, RenderRequest } from "./policy";
 
 export type RoleVisibilityOptions = {
   [K in TechnicalRole as `show${Capitalize<K>}`]?: boolean;
 };
 export interface RenderOptions extends RoleVisibilityOptions {
+  /** Preferred explicit request boundary. */
+  request?: RenderRequest;
+  /** Shorthand for request.mode. */
+  mode?: RenderMode;
+  /** Shorthand for request.preview. */
+  preview?: PreviewConfig;
+  /** Shorthand for request.export. */
+  export?: ExportConfig;
+  /** Backward-compatible explicit config aliases. */
+  previewConfig?: PreviewConfig;
+  exportConfig?: ExportConfig;
   padding?: number;
   /** Optional explicit view selection; unknown ids fall back to whole-scene mode. */
   viewId?: string;
@@ -30,6 +42,8 @@ export interface Renderer<T> {
 
 export type SVGRenderErrorCode =
   | "INVALID_RENDER_OPTIONS"
+  | "UNSUPPORTED_RENDER_OPTION"
+  | "UNSUPPORTED_EXPORT_FORMAT"
   | "MISSING_SHEET"
   | "MISSING_VIEW"
   | "MISSING_COMPOSITION_TARGET"

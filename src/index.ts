@@ -1,5 +1,6 @@
-import { ResolvedScene, ResolvedObject, calculateBoundingBox, TECHNICAL_ROLES, TechnicalRole } from "@relgeo/geometry";
+import { ResolvedScene, ResolvedObject, calculateBoundingBox } from "@relgeo/geometry";
 import { Renderer, RenderOptions, SVGRenderError } from "./types";
+import { getSVGRendererCapabilities, isObjectVisible, resolveObjectMeta, resolveRenderPolicy, validateRenderRequest, type InternalRenderOptions, type RenderRequest } from "./policy";
 import { renderPrimitive } from "./primitives";
 import { getCommonAttributes, getMetadataAttributes, getSafeOpacity, getTransformString, renderAnchors } from "./utils";
 import { escapeXml } from "./escape";
@@ -39,24 +40,86 @@ export * from "./escape";
 export * from "./utils";
 export * from "./primitives";
 export * from "./semantic";
+export * from "./policy";
+
+function normalizeRequest(options: RenderOptions): RenderRequest {
+  const request = options.request ?? {};
+  return {
+    ...request,
+    ...(options.mode === undefined ? {} : { mode: options.mode }),
+    ...(options.preview === undefined && options.previewConfig === undefined
+      ? {}
+      : { preview: options.preview ?? options.previewConfig }),
+    ...(options.export === undefined && options.exportConfig === undefined
+      ? {}
+      : { export: options.export ?? options.exportConfig }),
+  };
+}
+
+function requestOptions(scene: ResolvedScene, options: RenderOptions, request: RenderRequest): { scene: ResolvedScene; options: InternalRenderOptions } {
+  const preview = request.preview;
+  const exportConfig = request.export;
+  const target = exportConfig?.target ?? preview?.target;
+  const frame = exportConfig?.frame ?? preview?.frame;
+  const mapped: InternalRenderOptions = { ...options };
+  if (target?.viewId !== undefined) mapped.viewId = target.viewId;
+  if (target?.sheetId !== undefined) mapped.sheetId = target.sheetId;
+  if (frame?.padding !== undefined) mapped.padding = frame.padding;
+  if (frame?.minAutoSize !== undefined) mapped.minAutoSize = frame.minAutoSize;
+  if (preview?.visibility?.overlays) {
+    const overlay = preview.visibility.overlays;
+    if (overlay.anchors !== undefined || overlay.enabled === true) mapped.showAnchors = overlay.anchors ?? true;
+    if (overlay.labels !== undefined || overlay.enabled === true) mapped.showLabels = overlay.labels ?? true;
+    if (overlay.bounds !== undefined || overlay.enabled === true) mapped.showBoundingBox = overlay.bounds ?? true;
+  }
+  const metadata = exportConfig?.metadata;
+  if (metadata?.title !== undefined && mapped.title === undefined) mapped.title = metadata.title;
+  if (metadata?.description !== undefined && mapped.description === undefined) mapped.description = metadata.description;
+  if (exportConfig?.background !== undefined) mapped.__background = exportConfig.background;
+
+  const nextScene: ResolvedScene = { ...scene };
+  const dslWidthExplicit = scene.widthExplicit ?? scene.width !== undefined;
+  const dslHeightExplicit = scene.heightExplicit ?? scene.height !== undefined;
+  const dslScaleExplicit = scene.scaleExplicit ?? (scene.scale !== undefined && scene.scale !== '1:1');
+  const dslAlignmentExplicit = scene.alignmentExplicit ?? (scene.alignment !== undefined && scene.alignment !== 'center');
+  if (frame?.width !== undefined && !dslWidthExplicit) {
+    nextScene.width = frame.width;
+    nextScene.widthExplicit = true;
+  }
+  if (frame?.height !== undefined && !dslHeightExplicit) {
+    nextScene.height = frame.height;
+    nextScene.heightExplicit = true;
+  }
+  if (frame?.alignment !== undefined && !dslAlignmentExplicit) {
+    nextScene.alignment = frame.alignment as ResolvedScene["alignment"];
+    nextScene.alignmentExplicit = true;
+  }
+  if (exportConfig?.scale !== undefined && !dslScaleExplicit) {
+    nextScene.scale = exportConfig.scale;
+    nextScene.scaleFactor = parseScaleFactor(exportConfig.scale);
+    nextScene.scaleExplicit = true;
+  }
+  return { scene: nextScene, options: mapped };
+}
+
+function parseScaleFactor(value: string | number): number {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : 1;
+  const ratio = value.trim().match(/^([0-9]+(?:\.[0-9]+)?):([0-9]+(?:\.[0-9]+)?)$/);
+  if (ratio) {
+    const factor = Number(ratio[1]) / Number(ratio[2]);
+    return Number.isFinite(factor) && factor > 0 ? factor : 1;
+  }
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : 1;
+}
 
 export class SVGRenderer implements Renderer<string> {
   private renderedIds = new Set<string>();
   private debugElements: string[] = [];
-  private options: RenderOptions = {};
+  private options: InternalRenderOptions = {};
 
-  private shouldRenderRole(role: string | undefined): boolean {
-    const resolvedRole = role ?? "final";
-    if (resolvedRole === "construction") {
-      return this.options.showConstruction === true;
-    }
-
-    if (TECHNICAL_ROLES.includes(resolvedRole as TechnicalRole)) {
-      const optionKey = `show${resolvedRole.charAt(0).toUpperCase() + resolvedRole.slice(1)}` as keyof RenderOptions;
-      if (this.options[optionKey] === false) return false;
-    }
-
-    return true;
+  getCapabilities() {
+    return getSVGRendererCapabilities();
   }
 
   private shouldUsePresentationPath(scene: ResolvedScene, options: RenderOptions): boolean {
@@ -170,7 +233,7 @@ export class SVGRenderer implements Renderer<string> {
       .map((obj) => this.renderRecursive(obj, renderScene, {}, options.showAnchors ?? false))
       .filter(Boolean);
     const violationElements: string[] = [];
-    if (scene.violations) {
+    if (scene.violations && (this.options.__policy?.visibility.overlays?.diagnostics === true || this.options.__policy?.visibility.overlays?.enabled === true)) {
       scene.violations.forEach((v: any) => {
         if (!v.visualHelper) return;
         const { x1, y1, x2, y2 } = v.visualHelper;
@@ -187,11 +250,13 @@ export class SVGRenderer implements Renderer<string> {
       svgWidth = `${frameWidth * multiplier}${u}`;
       svgHeight = ` height="${frameHeight * multiplier}${u}"`;
     }
+    const background = (options as InternalRenderOptions).__background === undefined ? "" : `  <rect x="0" y="0" width="${frameWidth}" height="${frameHeight}" fill="${escapeXml((options as InternalRenderOptions).__background)}" />\n`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${frameWidth} ${frameHeight}" width="${svgWidth}"${svgHeight} style="display: block;" overflow="visible" preserveAspectRatio="xMidYMid meet">
 ${metadata ? `  ${metadata}\n` : ""}  <defs>
     <marker id="arrow-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse"><path d="M 0 0 L 6 3 L 0 6 z" fill="red" /></marker>
     <marker id="arrow-green" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse"><path d="M 0 0 L 6 3 L 0 6 z" fill="green" /></marker>
   </defs>
+${background}
   <g transform="${transform}">
     ${elements.join("\n    ")}
     ${violationElements.join("\n    ")}
@@ -201,27 +266,47 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
   }
 
   render(scene: ResolvedScene, options: RenderOptions = {}): string {
-    this.options = options;
-    validateRenderOptions(options);
+    const request = normalizeRequest(options);
+    try {
+      validateRenderRequest(request);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const code = message.startsWith("Unsupported export format")
+        ? "UNSUPPORTED_EXPORT_FORMAT"
+        : "UNSUPPORTED_RENDER_OPTION";
+      throw new SVGRenderError(code, message);
+    }
+    let policy;
+    try {
+      policy = resolveRenderPolicy(scene, request);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new SVGRenderError("INVALID_RENDER_OPTIONS", message);
+    }
+    const prepared = requestOptions(scene, options, request);
+    this.options = { ...prepared.options, __policy: policy, __export: Boolean(request.export), __physicalPreview: policy.mode !== "RenderedView" };
+    validateRenderOptions(this.options);
     this.renderedIds.clear();
     this.debugElements = [];
-    if (options.sheetId !== undefined) {
-      if (!scene.sheets?.[options.sheetId]) {
-        throw new SVGRenderError("MISSING_SHEET", `Unknown sheet \"${options.sheetId}\"`);
+    scene = prepared.scene;
+    const renderOptions = this.options;
+    if (renderOptions.sheetId !== undefined) {
+      if (!scene.sheets?.[renderOptions.sheetId]) {
+        throw new SVGRenderError("MISSING_SHEET", `Unknown sheet \"${renderOptions.sheetId}\"`);
       }
-      return this.renderSheet(scene, options.sheetId, options);
+      return this.renderSheet(scene, renderOptions.sheetId, renderOptions);
     }
 
-    if (this.shouldUsePresentationPath(scene, options)) {
-      return this.renderPresentation(scene, options);
+    if (this.shouldUsePresentationPath(scene, renderOptions)) {
+      return this.renderPresentation(scene, renderOptions);
     }
 
-    const padding = options.padding ?? scene.padding ?? 20;
-    const showAnchors = options.showAnchors ?? false;
+    const padding = renderOptions.padding ?? scene.padding ?? 20;
+    const showAnchors = renderOptions.showAnchors ?? false;
     const objects = Object.values(scene.objects);
 
     if (objects.length === 0) {
-      const metadata = renderAccessibleMetadata(options);
+      const metadata = renderAccessibleMetadata(renderOptions);
       return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" style="display: block;">${metadata ? `\n${metadata}\n` : ""}</svg>`;
     }
 
@@ -262,7 +347,7 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
 
     // 4. Render Violations (if present)
     const violationElements: string[] = [];
-    if (scene.violations && scene.violations.length > 0) {
+    if (scene.violations && scene.violations.length > 0 && (this.options.__policy?.visibility.overlays?.diagnostics === true || this.options.__policy?.visibility.overlays?.enabled === true)) {
       scene.violations.forEach(v => {
         if (v.visualHelper) {
           const { x1, y1, x2, y2 } = v.visualHelper;
@@ -295,7 +380,7 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
 
     let svgWidth = '100%';
     let svgHeight = ''; // Default for web embed: no height attribute
-    if (options.physicalMode && scene.unit && scene.unit !== 'px') {
+    if (renderOptions.physicalMode && scene.unit && scene.unit !== 'px') {
         const u = scene.unit === 'm' ? 'mm' : scene.unit;
         const w = scene.unit === 'm' ? (width + padding * 2) * 1000 : (width + padding * 2);
         const h = scene.unit === 'm' ? (height + padding * 2) * 1000 : (height + padding * 2);
@@ -303,7 +388,8 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
         svgHeight = ` height="${h}${u}"`;
     }
 
-    const metadata = renderAccessibleMetadata(options);
+    const metadata = renderAccessibleMetadata(renderOptions);
+    const background = renderOptions.__background === undefined ? "" : `  <rect x="${adjustedMinX - padding}" y="${adjustedMinY - padding}" width="${width + padding * 2}" height="${height + padding * 2}" fill="${escapeXml(renderOptions.__background)}" />\n`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${svgWidth}"${svgHeight} style="display: block;" preserveAspectRatio="xMidYMid meet">
 ${metadata ? `  ${metadata}\n` : ""}  <defs>
     <marker id="arrow-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
@@ -313,6 +399,7 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
       <path d="M 0 0 L 6 3 L 0 6 z" fill="green" />
     </marker>
   </defs>
+${background}
   ${transformWrapper}
     ${elements.join("\n    ")}
     ${violationElements.join("\n    ")}
@@ -332,7 +419,9 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
     const fullId = idPrefix ? `${idPrefix}.${obj.id}` : obj.id;
     
     const meta = isCloneDescendant ? { ...obj.meta, ...parentMeta } : { ...parentMeta, ...obj.meta };
-    if (meta.visible === false) return "";
+    const effectiveObj = { ...obj, meta } as ResolvedObject;
+    const policy = this.options.__policy ?? resolveRenderPolicy(scene);
+    if (!isObjectVisible(effectiveObj, policy, this.options)) return "";
 
     if (obj.type === "point" && meta.pointShape === undefined) {
       meta.pointShape = this.options.pointShape || "plus";
@@ -343,7 +432,6 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
     
     const isAnnotation = obj.type === "annotation" || meta.role === "annotation";
 
-    if (!this.shouldRenderRole(meta.role)) return "";
     if (!idPrefix && this.renderedIds.has(obj.id)) return "";
     if (!idPrefix) this.renderedIds.add(obj.id);
 
@@ -376,8 +464,9 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
   </g>`;
     }
 
-    const commonAttr = getCommonAttributes(fullId, meta, this.options, obj.type, scene, obj);
-    const primitiveHtml = renderPrimitive(obj, commonAttr, meta, scene);
+    const resolvedMeta = resolveObjectMeta({ ...obj, meta } as ResolvedObject, scene, policy);
+    const commonAttr = getCommonAttributes(fullId, resolvedMeta, this.options, obj.type, scene, { ...obj, meta: resolvedMeta } as ResolvedObject);
+    const primitiveHtml = renderPrimitive(obj, commonAttr, resolvedMeta, { ...scene, __policy: policy, __viewScale: (scene as any).__viewScale, __physicalPreview: (scene as any).__physicalPreview } as any);
     if (!primitiveHtml) {
       throw new SVGRenderError("UNSUPPORTED_RESOLVED_SHAPE", `Unsupported resolved shape \"${obj.type}\" for object \"${obj.id}\"`);
     }
@@ -393,7 +482,7 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
       const defFontSize = Math.max(scaleRef * 0.03, 1);
       
       const bbox = calculateBoundingBox({ [obj.id]: obj });
-      const labelText = meta.label || obj.id;
+      const labelText = resolvedMeta.label || obj.id;
       finalHtml += `\n<text x="${bbox.x + bbox.width / 2}" y="${bbox.y - defFontSize * 0.5}" font-size="${defFontSize}px" fill="fuchsia" text-anchor="middle" font-family="monospace">${escapeXml(String(labelText))}</text>`;
     }
 
@@ -517,6 +606,7 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
     const h = scene.unit === "m" ? height * 1000 : height;
 
     const metadata = renderAccessibleMetadata(options);
+    const background = (options as InternalRenderOptions).__background === undefined ? "" : `    <rect x="0" y="0" width="${width}" height="${height}" fill="${escapeXml((options as InternalRenderOptions).__background)}" />\n`;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${w}${u}" height="${h}${u}" style="display: block;" preserveAspectRatio="xMidYMid meet">
 ${metadata ? `  ${metadata}\n` : ""}  <defs>
     <marker id="arrow-red" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse">
@@ -527,6 +617,7 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
     </marker>
     ${clips.join("\n")}
   </defs>
+${background}
   <!-- Background -->
   <rect x="-10" y="-10" width="${width + 20}" height="${height + 20}" fill="#f3f4f6" />
   <!-- Paper Page -->

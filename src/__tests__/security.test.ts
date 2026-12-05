@@ -167,7 +167,7 @@ describe("SVG Security", () => {
       }],
     };
 
-    const svg = renderToSVG(scene);
+    const svg = renderToSVG(scene, { preview: { visibility: { overlays: { diagnostics: true } } } });
     expect(svg).not.toContain("<script>");
     expect(svg).toContain('opacity="1"');
     expect(svg).toContain("&quot;&gt;&lt;script&gt;alert(8)&lt;/script&gt;");
