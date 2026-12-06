@@ -49,6 +49,8 @@ export interface PreviewConfig {
   mode?: Extract<RenderMode, "Linework" | "ShadedView" | "RenderedView">;
   screenSpace?: ScreenSpaceConfig;
   visibility?: VisibilityConfig;
+  /** RenderedView fallback style shared by the on-screen result preview. */
+  renderedStyle?: NonNullable<ExportConfig["style"]>;
   linework?: {
     color?: string;
     fillOpacity?: number;
@@ -221,7 +223,7 @@ export function resolveRenderPolicy(scene: ResolvedScene, request: RenderRequest
       color: preview?.linework?.color ?? DEFAULT_LINEWORK.color,
       fillOpacity: finiteOpacity(preview?.linework?.fillOpacity, DEFAULT_LINEWORK.fillOpacity),
     },
-    exportStyle: exportConfig?.style ?? {},
+    exportStyle: exportConfig?.style ?? preview?.renderedStyle ?? {},
     overlayEnabled,
   };
 }
