@@ -87,8 +87,14 @@ export interface ExportConfig {
     stroke?: string;
     fill?: string;
     opacity?: number;
+    /** Fallback physical output widths and symbol sizes are expressed in mm. */
     strokeWidth?: number | string;
+    helperStrokeWidth?: number | string;
+    pointDiameter?: number | string;
+    arrowheadSize?: number | string;
+    markerSize?: number | string;
     dash?: string;
+    /** Typography fallback is expressed in CSS px at the renderer boundary. */
     fontSize?: number | string;
   };
   metadata?: {
@@ -162,6 +168,19 @@ export function validateRenderRequest(request: RenderRequest): void {
   validateRecord(request.export, "ExportConfig");
   if (request.export?.format !== undefined && request.export.format !== "svg") {
     throw new Error(`Unsupported export format "${request.export.format}"; supported formats: svg`);
+  }
+  const outputStyle = request.export?.style ?? request.preview?.renderedStyle;
+  for (const key of ["strokeWidth", "helperStrokeWidth", "pointDiameter", "arrowheadSize", "markerSize", "fontSize"] as const) {
+    const value = outputStyle?.[key];
+    if (value === undefined) continue;
+    const parsed = typeof value === "number" ? value : Number.parseFloat(value);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+      throw new Error(`RenderedView style.${key} must be a finite positive number`);
+    }
+  }
+  const outputOpacity = outputStyle?.opacity;
+  if (outputOpacity !== undefined && (!Number.isFinite(outputOpacity) || outputOpacity < 0 || outputOpacity > 1)) {
+    throw new Error("RenderedView style.opacity must be between 0 and 1");
   }
   const policy = request.preview?.screenSpace?.policy;
   if (policy !== undefined && !SVG_RENDERER_CAPABILITIES.screenSpacePolicies.includes(policy)) {
@@ -281,8 +300,30 @@ export function authoredStrokeWidth(value: unknown, unit: string, outputUnit = u
 export function resolveObjectMeta(obj: ResolvedObject, scene: ResolvedScene, policy: ResolvedRenderPolicy): Record<string, unknown> {
   const authored = { ...(obj.meta ?? {}) } as Record<string, unknown>;
   const outputStyle = policy.mode === "RenderedView" ? policy.exportStyle : {};
-  for (const key of ["stroke", "fill", "opacity", "strokeWidth", "dash", "fontSize"] as const) {
+  for (const key of ["stroke", "fill", "opacity", "dash", "fontSize"] as const) {
     if (authored[key] === undefined && outputStyle[key] !== undefined) authored[key] = outputStyle[key];
+  }
+  const role = roleForObject(obj);
+  const helperRole = ["construction", "guide", "centerline", "hidden"].includes(role);
+  if (authored.strokeWidth === undefined && authored.width === undefined) {
+    const width = helperRole
+      ? outputStyle.helperStrokeWidth ?? outputStyle.strokeWidth
+      : outputStyle.strokeWidth;
+    if (width !== undefined) authored.strokeWidth = typeof width === "number" ? `${width}mm` : width;
+  }
+  if (obj.type === "point" && authored.pointSize === undefined) {
+    const shape = authored.pointShape ?? "plus";
+    const size = shape === "plus" || shape === "cross"
+      ? outputStyle.markerSize ?? outputStyle.pointDiameter
+      : outputStyle.pointDiameter ?? outputStyle.markerSize;
+    if (size !== undefined) {
+      const diameter = authoredStrokeWidth(typeof size === "number" ? `${size}mm` : size, scene.unit, scene.unit);
+      if (diameter !== undefined) authored.pointSize = diameter / 2;
+    }
+  }
+  if ((obj.type === "dimension" || obj.type === "annotation") && authored.arrowSize === undefined && outputStyle.arrowheadSize !== undefined) {
+    const arrowSize = outputStyle.arrowheadSize;
+    authored.arrowSize = authoredStrokeWidth(typeof arrowSize === "number" ? `${arrowSize}mm` : arrowSize, scene.unit, scene.unit);
   }
   if (policy.mode === "Linework") {
     if (authored.stroke !== "none") authored.stroke = policy.linework.color;
