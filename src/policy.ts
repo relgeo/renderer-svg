@@ -284,10 +284,16 @@ export function resolveObjectMeta(obj: ResolvedObject, scene: ResolvedScene, pol
   }
   if (policy.mode === "Linework") {
     if (authored.stroke !== "none") authored.stroke = policy.linework.color;
-    if (authored.fill !== "none") {
+    // Linework recolors fills that the document explicitly authored, but must
+    // preserve the renderer's no-fill default for outlines and open geometry.
+    if (authored.fill !== undefined && authored.fill !== "none") {
       authored.fill = policy.linework.color;
       authored.fillOpacity = policy.linework.fillOpacity;
     }
+  } else if (policy.mode === "ShadedView" && authored.stroke === undefined) {
+    // Unspecified ShadedView strokes follow the active work-view theme ink.
+    // Explicit DSL colors and `stroke: none` remain authoritative.
+    authored.stroke = policy.linework.color;
   }
   const screenWidth = roleStrokeWidth(obj, policy, scene.unit);
   if (screenWidth !== undefined) authored.strokeWidth = screenWidth;

@@ -80,6 +80,19 @@ describe("Plan 17 SVG render/export contract", () => {
     expect(svg).not.toContain('stroke="#123456"');
   });
 
+  it("Linework does not add fill to objects without an authored fill", () => {
+    const svg = renderToSVG(scene(), {
+      request: {
+        mode: "Linework",
+        preview: { linework: { color: "#f8fafc", fillOpacity: 0.5 } },
+      },
+    });
+
+    expect(svg).toMatch(/id="hiddenLine"[^>]*fill="none"/);
+    expect(svg).toMatch(/id="guide"[^>]*fill="none"/);
+    expect(svg).toMatch(/id="authored"[^>]*fill="#f8fafc"[^>]*fill-opacity="0.5"/);
+  });
+
   it("ShadedView preserves authored color and pattern while sharing screen-space sizing", () => {
     const svg = renderToSVG(scene(), {
       mode: "ShadedView",
