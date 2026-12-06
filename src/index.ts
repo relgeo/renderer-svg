@@ -442,7 +442,7 @@ ${background}
     if (isDimension && !meta.role) meta.role = "dimension";
     
     const isAnnotation = obj.type === "annotation" || meta.role === "annotation";
-    if (policy.mode !== "RenderedView" && (isDimension || isAnnotation)) {
+    if (policy.preview && policy.mode !== "RenderedView" && (isDimension || isAnnotation)) {
       // Work-preview arrowheads use the consumer's screen-space size. Preserve
       // authored arrow size for RenderedView output.
       meta.arrowSize = policy.screenSpace.arrowheadSize;
@@ -496,15 +496,19 @@ ${background}
       const sceneBbox = scene.bbox;
       const maxDim = sceneBbox ? Math.hypot(sceneBbox.width, sceneBbox.height) : 100;
       const scaleRef = maxDim > 0 ? maxDim : 100;
-      const configuredFontSize = policy.mode === "RenderedView"
+      const configuredFontSize = !policy.preview || policy.mode === "RenderedView"
         ? undefined
-        : policy.screenSpace.nonObjectTextSize / getPhysicalPresentationalScale(scene);
+        : policy.screenSpace.nonObjectTextSize;
       const defFontSize = configuredFontSize ?? Math.max(scaleRef * 0.03, 1);
       
       const bbox = calculateBoundingBox({ [obj.id]: obj });
       const labelText = resolvedMeta.label || obj.id;
       const screenSpaceText = configuredFontSize !== undefined ? ' data-screen-space-size="text"' : '';
-      finalHtml += `\n<text${screenSpaceText} x="${bbox.x + bbox.width / 2}" y="${bbox.y - defFontSize * 0.5}" font-size="${defFontSize}px" fill="fuchsia" text-anchor="middle" font-family="monospace">${escapeXml(String(labelText))}</text>`;
+      const labelOffsetSize = configuredFontSize === undefined
+        ? defFontSize
+        : configuredFontSize / getPhysicalPresentationalScale(scene);
+      const labelColor = policy.mode === "Linework" ? policy.linework.color : "fuchsia";
+      finalHtml += `\n<text${screenSpaceText} x="${bbox.x + bbox.width / 2}" y="${bbox.y - labelOffsetSize * 0.5}" font-size="${defFontSize}px" fill="${escapeXml(labelColor)}" text-anchor="middle" font-family="monospace">${escapeXml(String(labelText))}</text>`;
     }
 
     if (showAnchors || this.options.showAnchors) {

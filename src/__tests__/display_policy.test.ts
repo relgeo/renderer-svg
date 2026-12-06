@@ -132,10 +132,50 @@ describe("Plan 17 SVG render/export contract", () => {
     expect(output).not.toContain('data-screen-space-size="arrowhead"');
   });
 
+  it("uses configured screen-space text and linework color for dimension and annotation labels", () => {
+    const drawing = scene({
+      objects: {
+        dim: {
+          id: "dim",
+          type: "dimension",
+          kind: "linear",
+          from: { x: 0, y: 0 },
+          to: { x: 20, y: 0 },
+          offset: 5,
+          text: "20mm",
+          meta: { role: "dimension", fontSize: 99, fill: "none" },
+        },
+        note: {
+          id: "note",
+          type: "annotation",
+          leader: { from: { x: 20, y: 0 }, to: { x: 30, y: 5 } },
+          text: "Check edge",
+          meta: { role: "annotation", fontSize: 99, fill: "none" },
+        },
+      },
+    });
+    const preview = renderToSVG(drawing, {
+      mode: "Linework",
+      preview: {
+        screenSpace: { nonObjectTextSize: 18 },
+        linework: { color: "#ff0000" },
+      },
+    });
+    const exported = renderToSVG(drawing, { mode: "RenderedView" });
+
+    expect(preview.match(/data-screen-space-size="text"/g)).toHaveLength(2);
+    expect(preview.match(/font-size="18px"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(preview.match(/fill="#ff0000"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(exported).not.toContain('data-screen-space-size="text"');
+    // The exported physical layout compensates for the scene's 1:4 scale in
+    // source coordinates, preserving the authored 99-unit physical text size.
+    expect(exported).toContain('font-size="396px"');
+  });
+
   it("uses configured screen-space size for renderer anchors and labels", () => {
     const svg = renderToSVG(scene(), {
       mode: "Linework",
-      preview: { screenSpace: { markerSize: 10, nonObjectTextSize: 18 } },
+      preview: { screenSpace: { markerSize: 10, nonObjectTextSize: 18 }, linework: { color: "#ff0000" } },
       showAnchors: true,
       showLabels: true,
     });
@@ -144,12 +184,13 @@ describe("Plan 17 SVG render/export contract", () => {
     const markerRadius = Number(
       svg.match(/data-screen-space-size="marker"[^>]*\br="([^"]+)"/)?.[1],
     );
-    // The scene fixture is scaled to 1:4. The local-space radius is therefore
-    // 20 so the resulting visible radius remains 5 (diameter 10).
-    expect(markerRadius * 0.25).toBe(5);
+    // Screen-space markers are tagged for browser compensation, so their
+    // source-space radius stays at half the configured CSS-pixel diameter.
+    expect(markerRadius).toBe(5);
     expect(svg).toContain('data-screen-space-size="text"');
     const textSize = Number(svg.match(/data-screen-space-size="text"[^>]*font-size="([^"]+)px"/)?.[1]);
-    expect(textSize * 0.25).toBe(18);
+    expect(textSize).toBe(18);
+    expect(svg).toContain('font-size="18px" fill="#ff0000"');
   });
 
   it("explicit DSL visibility wins over role configuration, while hidden remains a line", () => {

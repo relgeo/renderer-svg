@@ -297,6 +297,17 @@ export function resolveObjectMeta(obj: ResolvedObject, scene: ResolvedScene, pol
   if (obj.type === "text" && policy.mode !== "RenderedView" && authored.fontSize === undefined) {
     authored.fontSize = policy.screenSpace.nonObjectTextSize;
   }
+  if ((obj.type === "dimension" || obj.type === "annotation") && policy.preview && policy.mode !== "RenderedView") {
+    // Dimension and annotation captions are presentation text in work previews.
+    // The SVG consumer compensates their SVG transforms to keep this configured
+    // screen-space size stable across scene/view scale and viewport zoom.
+    authored.fontSize = policy.screenSpace.nonObjectTextSize;
+  }
+  if (policy.mode === "Linework" && (obj.type === "dimension" || obj.type === "annotation")) {
+    // Text in these compound primitives is drawn by the renderer directly,
+    // rather than inheriting SVG fill from the parent group.
+    authored.fill = policy.linework.color;
+  }
   if (policy.mode === "RenderedView" && authored.strokeWidth !== undefined) {
     const converted = authoredStrokeWidth(authored.strokeWidth, scene.unit, scene.unit);
     if (converted !== undefined) authored.strokeWidth = converted;

@@ -214,14 +214,8 @@ export function renderAnchors(obj: ResolvedObject, scene?: any, markerDiameter?:
     const bbox = scene?.bbox;
     const maxDim = bbox ? Math.hypot(bbox.width, bbox.height) : 100;
     const scaleRef = maxDim > 0 ? maxDim : 100;
-    const presentationScale = scene?.__physicalPreview === true
-        && typeof scene?.__viewScale === "number"
-        && Number.isFinite(scene.__viewScale)
-        && scene.__viewScale > 0
-        ? scene.__viewScale
-        : 1;
     const r = markerDiameter !== undefined
-        ? markerDiameter / (2 * presentationScale)
+        ? markerDiameter / 2
         : Math.max(scaleRef * 0.005, 0.5);
     const strokeW = Math.max(scaleRef * 0.0016, 0.2);
     const screenSpaceMarker = markerDiameter !== undefined
