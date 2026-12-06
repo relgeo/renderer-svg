@@ -84,7 +84,10 @@ describe("Plan 17 SVG render/export contract", () => {
     const svg = renderToSVG(scene(), {
       request: {
         mode: "Linework",
-        preview: { linework: { color: "#f8fafc", fillOpacity: 0.5 } },
+        preview: {
+          linework: { color: "#f8fafc", fillOpacity: 0.5 },
+          visibility: { roles: { guide: true } },
+        },
       },
     });
 
