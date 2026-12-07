@@ -90,7 +90,7 @@ export interface ExportConfig {
     /** Fallback physical output widths and symbol sizes are expressed in mm. */
     strokeWidth?: number | string;
     helperStrokeWidth?: number | string;
-    pointDiameter?: number | string;
+    pointSize?: number | string;
     arrowheadSize?: number | string;
     markerSize?: number | string;
     dash?: string;
@@ -101,6 +101,7 @@ export interface ExportConfig {
     title?: string;
     description?: string;
   };
+  /** Optional page fill; omitted means transparent SVG background. */
   background?: string;
 }
 
@@ -170,7 +171,7 @@ export function validateRenderRequest(request: RenderRequest): void {
     throw new Error(`Unsupported export format "${request.export.format}"; supported formats: svg`);
   }
   const outputStyle = request.export?.style ?? request.preview?.renderedStyle;
-  for (const key of ["strokeWidth", "helperStrokeWidth", "pointDiameter", "arrowheadSize", "markerSize", "fontSize"] as const) {
+  for (const key of ["strokeWidth", "helperStrokeWidth", "pointSize", "arrowheadSize", "markerSize", "fontSize"] as const) {
     const value = outputStyle?.[key];
     if (value === undefined) continue;
     const parsed = typeof value === "number" ? value : Number.parseFloat(value);
@@ -283,18 +284,25 @@ export function roleStrokeWidth(obj: ResolvedObject, policy: ResolvedRenderPolic
 
 export function authoredStrokeWidth(value: unknown, unit: string, outputUnit = unit): number | undefined {
   if (value === undefined || value === null) return undefined;
-  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : undefined;
-  if (typeof value !== "string") return undefined;
+  if (typeof value !== "number" && typeof value !== "string") return undefined;
+  const pxPerUnit: Record<string, number> = { px: 1, in: 96, mm: 96 / 25.4, cm: 96 / 2.54, m: 96 / 0.0254 };
+  const toPx = pxPerUnit[outputUnit.toLowerCase()] ?? 1;
+  if (typeof value === "number") {
+    if (!Number.isFinite(value) || value < 0) return undefined;
+    return Number((value * (pxPerUnit[unit.toLowerCase()] ?? 1) / toPx).toPrecision(12));
+  }
   const match = value.trim().match(/^(-?(?:\d+\.?\d*|\.\d+))\s*(px|mm|cm|m|in)?$/i);
   if (!match) return undefined;
   const amount = Number(match[1]);
   if (!Number.isFinite(amount) || amount < 0) return undefined;
   const from = (match[2] ?? unit).toLowerCase();
   const to = outputUnit.toLowerCase();
-  const pxPerUnit: Record<string, number> = { px: 1, in: 96, mm: 96 / 25.4, cm: 96 / 2.54, m: 96 / 0.0254 };
   const fromPx = pxPerUnit[from] ?? 1;
-  const toPx = pxPerUnit[to] ?? 1;
-  return amount * fromPx / toPx;
+  const targetPx = pxPerUnit[to] ?? 1;
+  const converted = amount * fromPx / targetPx;
+  // Keep unit conversions such as 2 mm -> 0.2 cm readable in generated SVG
+  // instead of leaking binary floating-point noise into presentation attrs.
+  return Number(converted.toPrecision(12));
 }
 
 export function resolveObjectMeta(obj: ResolvedObject, scene: ResolvedScene, policy: ResolvedRenderPolicy): Record<string, unknown> {
@@ -302,6 +310,12 @@ export function resolveObjectMeta(obj: ResolvedObject, scene: ResolvedScene, pol
   const outputStyle = policy.mode === "RenderedView" ? policy.exportStyle : {};
   for (const key of ["stroke", "fill", "opacity", "dash", "fontSize"] as const) {
     if (authored[key] === undefined && outputStyle[key] !== undefined) authored[key] = outputStyle[key];
+  }
+  if (obj.meta?.fontSize === undefined && outputStyle.fontSize !== undefined) {
+    // RenderedView's fallback font size is a CSS-pixel setting. Keep its unit
+    // explicit for text objects; authored DSL font sizes retain their own
+    // existing user-unit semantics.
+    authored.__renderedStyleFontSize = true;
   }
   const role = roleForObject(obj);
   const helperRole = ["construction", "guide", "centerline", "hidden"].includes(role);
@@ -312,10 +326,10 @@ export function resolveObjectMeta(obj: ResolvedObject, scene: ResolvedScene, pol
     if (width !== undefined) authored.strokeWidth = typeof width === "number" ? `${width}mm` : width;
   }
   if (obj.type === "point" && authored.pointSize === undefined) {
-    const shape = authored.pointShape ?? "plus";
-    const size = shape === "plus" || shape === "cross"
-      ? outputStyle.markerSize ?? outputStyle.pointDiameter
-      : outputStyle.pointDiameter ?? outputStyle.markerSize;
+    // RenderedView point size is shape-agnostic. `markerSize` is retained in
+    // the style contract for non-point marker features, never as a point-size
+    // fallback.
+    const size = outputStyle.pointSize;
     if (size !== undefined) {
       const diameter = authoredStrokeWidth(typeof size === "number" ? `${size}mm` : size, scene.unit, scene.unit);
       if (diameter !== undefined) authored.pointSize = diameter / 2;
@@ -324,6 +338,18 @@ export function resolveObjectMeta(obj: ResolvedObject, scene: ResolvedScene, pol
   if ((obj.type === "dimension" || obj.type === "annotation") && authored.arrowSize === undefined && outputStyle.arrowheadSize !== undefined) {
     const arrowSize = outputStyle.arrowheadSize;
     authored.arrowSize = authoredStrokeWidth(typeof arrowSize === "number" ? `${arrowSize}mm` : arrowSize, scene.unit, scene.unit);
+  }
+  if (obj.type === "annotation" && authored.markerSize === undefined) {
+    if (policy.mode === "RenderedView" && outputStyle.markerSize !== undefined) {
+      authored.markerSize = authoredStrokeWidth(
+        typeof outputStyle.markerSize === "number" ? `${outputStyle.markerSize}mm` : outputStyle.markerSize,
+        scene.unit,
+        scene.unit,
+      );
+    } else if (policy.preview && policy.mode !== "RenderedView") {
+      authored.markerSize = policy.screenSpace.markerSize;
+      authored.screenSpaceMarker = true;
+    }
   }
   if (policy.mode === "Linework") {
     if (authored.stroke !== "none") authored.stroke = policy.linework.color;
@@ -357,9 +383,20 @@ export function resolveObjectMeta(obj: ResolvedObject, scene: ResolvedScene, pol
     // rather than inheriting SVG fill from the parent group.
     authored.fill = policy.linework.color;
   }
-  if (policy.mode === "RenderedView" && authored.strokeWidth !== undefined) {
-    const converted = authoredStrokeWidth(authored.strokeWidth, scene.unit, scene.unit);
-    if (converted !== undefined) authored.strokeWidth = converted;
+  if (policy.mode === "RenderedView") {
+    const widthKey = authored.strokeWidth !== undefined ? "strokeWidth" : "width";
+    const rawWidth = authored[widthKey];
+    if (rawWidth !== undefined) {
+      // Preview follows the scene transform, so keep the physical width in
+      // scene units. Export preserves the declared physical unit in SVG.
+      const sourceWidth = typeof rawWidth === "number" ? `${rawWidth}${scene.unit}` : rawWidth;
+      const outputUnit = policy.preview ? scene.unit : "mm";
+      const converted = authoredStrokeWidth(sourceWidth, scene.unit, outputUnit);
+      if (converted !== undefined) {
+        authored[widthKey] = converted;
+        if (!policy.preview) authored.__renderedStyleStrokeWidthMm = true;
+      }
+    }
   }
   return authored;
 }

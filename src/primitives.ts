@@ -146,12 +146,13 @@ export function renderPoint(obj: ResolvedPoint, commonAttr: string, meta: any, s
 export function renderText(obj: ResolvedText, commonAttr: string, scene?: any): string {
     let attrs = commonAttr;
     const presentationalScale = getPhysicalPresentationalScale(scene);
+    const configuredCssPixelSize = obj.meta?.__renderedStyleFontSize === true;
     if (!/\sfont-size=/.test(attrs)) {
-        attrs += ` font-size="${12 / presentationalScale}"`;
+        attrs += ` font-size="${12 / presentationalScale}${configuredCssPixelSize ? "px" : ""}"`;
     } else {
         attrs = attrs.replace(/\sfont-size="([^"]+)"/, (_, raw) => {
             const parsed = finitePositive(raw, 12);
-            return ` font-size="${parsed / presentationalScale}"`;
+            return ` font-size="${parsed / presentationalScale}${configuredCssPixelSize ? "px" : ""}"`;
         });
     }
     if (!/\sfont-family=/.test(attrs)) attrs += ` font-family="sans-serif"`;
@@ -576,7 +577,14 @@ export function renderAnnotation(obj: any, commonAttr: string, scene: any): stri
         const textX = isLeft ? to.x - approxTextWidth - gap : to.x + gap;
 
         html += `<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}"${ve} />`;
-        html += `<circle cx="${from.x}" cy="${from.y}" r="${2 / presentationalScale}" fill="${effectiveStroke}" stroke="none" />`;
+        const markerDiameter = finitePositive(obj.meta?.markerSize, 4);
+        const markerRadius = obj.meta?.screenSpaceMarker === true
+            ? markerDiameter / 2
+            : markerDiameter / 2 / presentationalScale;
+        const markerScreenSpace = obj.meta?.screenSpaceMarker === true
+            ? ' data-screen-space-size="marker"'
+            : '';
+        html += `<circle${markerScreenSpace} cx="${from.x}" cy="${from.y}" r="${markerRadius}" fill="${effectiveStroke}" stroke="none" />`;
         html += arrowPath;
         const fontFam = escapeXml(obj.meta?.fontFamily ?? "sans-serif");
         const fill = escapeXml(obj.meta?.fill ?? "#333333");

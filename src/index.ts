@@ -254,7 +254,7 @@ export class SVGRenderer implements Renderer<string> {
     const metadata = renderAccessibleMetadata(options);
     let svgWidth = "100%";
     let svgHeight = "";
-    if (options.physicalMode && scene.unit && scene.unit !== "px") {
+    if (options.physicalMode && scene.unit) {
       const u = scene.unit === "m" ? "mm" : scene.unit;
       const multiplier = scene.unit === "m" ? 1000 : 1;
       svgWidth = `${frameWidth * multiplier}${u}`;
@@ -294,7 +294,13 @@ ${background}
       throw new SVGRenderError("INVALID_RENDER_OPTIONS", message);
     }
     const prepared = requestOptions(scene, options, request);
-    this.options = { ...prepared.options, __policy: policy, __export: Boolean(request.export), __physicalPreview: policy.mode !== "RenderedView" };
+    this.options = {
+      ...prepared.options,
+      physicalMode: request.export !== undefined ? true : prepared.options.physicalMode,
+      __policy: policy,
+      __export: Boolean(request.export),
+      __physicalPreview: policy.mode !== "RenderedView",
+    };
     validateRenderOptions(this.options);
     this.renderedIds.clear();
     this.debugElements = [];
@@ -390,7 +396,7 @@ ${background}
 
     let svgWidth = '100%';
     let svgHeight = ''; // Default for web embed: no height attribute
-    if (renderOptions.physicalMode && scene.unit && scene.unit !== 'px') {
+    if (renderOptions.physicalMode && scene.unit) {
         const u = scene.unit === 'm' ? 'mm' : scene.unit;
         const w = scene.unit === 'm' ? (width + padding * 2) * 1000 : (width + padding * 2);
         const h = scene.unit === 'm' ? (height + padding * 2) * 1000 : (height + padding * 2);
@@ -647,8 +653,6 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
     ${clips.join("\n")}
   </defs>
 ${background}
-  <!-- Background -->
-  <rect x="-10" y="-10" width="${width + 20}" height="${height + 20}" fill="#f3f4f6" />
   <!-- Paper Page -->
   ${margin}
   <!-- Viewports Content -->

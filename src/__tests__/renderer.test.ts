@@ -148,6 +148,150 @@ describe("renderer", () => {
     expect(JSON.stringify(scene)).toBe(before);
   });
 
+  it("makes SVG exports physically sized and keeps their background transparent", () => {
+    const scene: ResolvedScene = {
+      unit: "m",
+      scale: "1:4",
+      scaleFactor: 0.25,
+      scaleExplicit: true,
+      width: 0.3,
+      height: 0.2,
+      widthExplicit: true,
+      heightExplicit: true,
+      objects: {
+        wall: {
+          id: "wall",
+          type: "line",
+          x1: 0,
+          y1: 0,
+          x2: 0.2,
+          y2: 0.1,
+          meta: {},
+        },
+      },
+      parameters: {},
+      values: {},
+      bbox: { x: 0, y: 0, width: 0.2, height: 0.1 },
+    };
+
+    const svg = renderToSVG(scene, {
+      request: { mode: "RenderedView", export: { format: "svg" } },
+    });
+
+    expect(svg).toContain('width="300mm" height="200mm"');
+    expect(svg).toContain('scale(0.25)');
+    expect(svg).not.toMatch(/<rect[^>]*width="100%"[^>]*height="100%"/);
+  });
+
+  it("keeps RenderedView preview strokes in scene units and export strokes in millimeters", () => {
+    const cmScene: ResolvedScene = {
+      unit: "cm",
+      scale: "1:4",
+      scaleFactor: 0.25,
+      scaleExplicit: true,
+      padding: 0,
+      objects: {
+        line: {
+          id: "line",
+          type: "line",
+          x1: 0,
+          y1: 0,
+          x2: 100,
+          y2: 0,
+          meta: {},
+        },
+      },
+      parameters: {},
+      values: {},
+      bbox: { x: 0, y: 0, width: 100, height: 1 },
+    } as ResolvedScene;
+
+    const svg = renderToSVG(cmScene, {
+      request: {
+        mode: "RenderedView",
+        export: { format: "svg", style: { strokeWidth: "2mm" } },
+      },
+    });
+
+    expect(svg).toContain('width="25cm" height="0.25cm"');
+    expect(svg).toContain('viewBox="0 0 25 0.25"');
+    expect(svg).toContain('stroke-width="2mm"');
+    expect(svg).toContain('vector-effect="non-scaling-stroke"');
+    expect(svg).toContain('scale(0.25)');
+
+    const tenMmSvg = renderToSVG(cmScene, {
+      request: {
+        mode: "RenderedView",
+        export: { format: "svg", style: { strokeWidth: "10mm" } },
+      },
+    });
+    expect(tenMmSvg).toContain('stroke-width="10mm"');
+
+    const previewSvg = renderToSVG(cmScene, {
+      request: {
+        mode: "RenderedView",
+        preview: { renderedStyle: { strokeWidth: 1 } },
+      },
+      nonScalingStroke: false,
+    });
+    expect(previewSvg).toContain('stroke-width="0.1"');
+    expect(previewSvg).not.toContain('stroke-width="3.77952755906"');
+  });
+
+  it("keeps sheet exports transparent unless an export background is supplied", () => {
+    const scene: ResolvedScene = {
+      unit: "mm",
+      objects: {},
+      parameters: {},
+      values: {},
+      bbox: { x: 0, y: 0, width: 10, height: 10 },
+      sheets: {
+        page: { id: "page", size: "Custom", width: 100, height: 80, views: [] },
+      },
+      views: {},
+    } as ResolvedScene;
+
+    const transparentSvg = renderToSVG(scene, { sheetId: "page" });
+    const backedSvg = renderToSVG(scene, {
+      request: { export: { target: { sheetId: "page" }, background: "#fff" } },
+    });
+
+    expect(transparentSvg).not.toContain('fill="#f3f4f6"');
+    expect(backedSvg).toContain('fill="#fff"');
+  });
+
+  it("keeps RenderedView text fallback font size in CSS pixels under scene scale", () => {
+    const scaledScene: ResolvedScene = {
+      unit: "cm",
+      scale: "1:4",
+      scaleFactor: 0.25,
+      scaleExplicit: true,
+      objects: {
+        label: {
+          id: "label",
+          type: "text",
+          x: 0,
+          y: 0,
+          content: "Label",
+          meta: {},
+        },
+      },
+      parameters: {},
+      values: {},
+      bbox: { x: 0, y: 0, width: 20, height: 10 },
+    } as ResolvedScene;
+
+    const svg = renderToSVG(scaledScene, {
+      request: {
+        mode: "RenderedView",
+        export: { format: "svg", style: { fontSize: 10.667 } },
+      },
+    });
+
+    expect(svg).toContain('font-size="42.668px"');
+    expect(svg).toContain('scale(0.25)');
+  });
+
   it("should render target-only annotation via resolved fallback placement", () => {
     const scene: ResolvedScene = {
       unit: "px",

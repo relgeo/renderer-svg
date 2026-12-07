@@ -123,6 +123,96 @@ describe("Plan 17 SVG render/export contract", () => {
     expect(svg).toContain("<desc>Stable output</desc>");
   });
 
+  it("RenderedView applies fallback stroke width to unstyled final geometry", () => {
+    const svg = renderToSVG(scene({
+      objects: {
+        outline: {
+          id: "outline",
+          type: "rect",
+          x: 0,
+          y: 0,
+          width: 20,
+          height: 10,
+          meta: { visible: true },
+        },
+      },
+    }), {
+      mode: "RenderedView",
+      preview: { renderedStyle: { strokeWidth: 0.7 } },
+    });
+
+    expect(svg).toContain('id="outline"');
+    expect(svg).toMatch(/id="outline"[^>]*stroke-width="0\.7"/);
+  });
+
+  it("uses one RenderedView point size across point shapes", () => {
+    const svg = renderToSVG(scene({
+      objects: {
+        round: {
+          id: "round",
+          type: "point",
+          x: 5,
+          y: 5,
+          meta: { pointShape: "circle", visible: true },
+        },
+        cross: {
+          id: "cross",
+          type: "point",
+          x: 10,
+          y: 5,
+          meta: { pointShape: "cross", visible: true },
+        },
+      },
+    }), {
+      mode: "RenderedView",
+      preview: { renderedStyle: { pointSize: 4, markerSize: 30 } },
+    });
+
+    expect(svg).toMatch(/<circle[^>]*cx="5"[^>]*cy="5" r="8"[^>]*id="round"/);
+    expect(svg).toMatch(/<path[^>]*d="M 2 -3 L 18 13 M 18 -3 L 2 13"[^>]*id="cross"/);
+  });
+
+  it("uses Marker size for annotation leader dots and Arrowhead size for arrowheads", () => {
+    const svg = renderToSVG(scene({
+      scale: "1:1",
+      scaleFactor: 1,
+      objects: {
+        note: {
+          id: "note",
+          type: "annotation",
+          text: "Note",
+          leader: { from: { x: 5, y: 5 }, to: { x: 20, y: 5 } },
+          meta: { visible: true },
+        },
+      },
+    }), {
+      mode: "RenderedView",
+      preview: { renderedStyle: { markerSize: 6, arrowheadSize: 12 } },
+    });
+
+    expect(svg).toContain('<circle cx="5" cy="5" r="3"');
+    expect(svg).toContain('M 5 5 L 17 1 L 17 9 Z');
+  });
+
+  it("uses work-view Marker size for annotation leader dots independent of zoom", () => {
+    const svg = renderToSVG(scene({
+      objects: {
+        note: {
+          id: "note",
+          type: "annotation",
+          text: "Note",
+          leader: { from: { x: 5, y: 5 }, to: { x: 20, y: 5 } },
+          meta: { visible: true },
+        },
+      },
+    }), {
+      mode: "Linework",
+      preview: { screenSpace: { markerSize: 10 } },
+    });
+
+    expect(svg).toContain('<circle data-screen-space-size="marker" cx="5" cy="5" r="5"');
+  });
+
   it("uses configured arrowhead size only for work preview", () => {
     const dimensionScene = scene({
       objects: {

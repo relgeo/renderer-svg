@@ -129,7 +129,10 @@ export function getCommonAttributes(id: string, meta: any, options: RenderOption
       isHairline = !!meta.hairline;
       if (isHairline && allowAutoNonScaling) isNonScaling = true;
     } else if (!globalHairline) {
-      if (isNakedFinal) {
+      // A RenderedView fallback may have supplied an explicit stroke width
+      // even though the DSL leaves both paint and width unspecified. Keep the
+      // hairline default only when no authored or configured width exists.
+      if (isNakedFinal && explicitStrokeWidth === undefined) {
         isHairline = true;
         if (allowAutoNonScaling) isNonScaling = true;
       } else if (hasVisibleStroke && explicitStrokeWidth === undefined) {
@@ -147,7 +150,10 @@ export function getCommonAttributes(id: string, meta: any, options: RenderOption
     } else if (resolvedWidth === undefined) {
       resolvedWidth = 1;
     }
-    const strokeWidth = escapeXml(resolvedWidth);
+    const strokeWidthValue = meta.__renderedStyleStrokeWidthMm === true
+      ? `${resolvedWidth}mm`
+      : resolvedWidth;
+    const strokeWidth = escapeXml(strokeWidthValue);
     const vectorEffect = isNonScaling ? ` vector-effect="non-scaling-stroke"` : "";
     const fillOpacity = meta.fillOpacity !== undefined
       ? ` fill-opacity="${escapeXml(getSafeOpacity(meta.fillOpacity))}"`
