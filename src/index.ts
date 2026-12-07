@@ -254,7 +254,7 @@ export class SVGRenderer implements Renderer<string> {
     const metadata = renderAccessibleMetadata(options);
     let svgWidth = "100%";
     let svgHeight = "";
-    if (options.physicalMode && scene.unit && scene.unit !== "px") {
+    if (options.physicalMode && scene.unit) {
       const u = scene.unit === "m" ? "mm" : scene.unit;
       const multiplier = scene.unit === "m" ? 1000 : 1;
       svgWidth = `${frameWidth * multiplier}${u}`;
@@ -294,7 +294,13 @@ ${background}
       throw new SVGRenderError("INVALID_RENDER_OPTIONS", message);
     }
     const prepared = requestOptions(scene, options, request);
-    this.options = { ...prepared.options, __policy: policy, __export: Boolean(request.export), __physicalPreview: policy.mode !== "RenderedView" };
+    this.options = {
+      ...prepared.options,
+      physicalMode: request.export !== undefined ? true : prepared.options.physicalMode,
+      __policy: policy,
+      __export: Boolean(request.export),
+      __physicalPreview: policy.mode !== "RenderedView",
+    };
     validateRenderOptions(this.options);
     this.renderedIds.clear();
     this.debugElements = [];
@@ -390,7 +396,7 @@ ${background}
 
     let svgWidth = '100%';
     let svgHeight = ''; // Default for web embed: no height attribute
-    if (renderOptions.physicalMode && scene.unit && scene.unit !== 'px') {
+    if (renderOptions.physicalMode && scene.unit) {
         const u = scene.unit === 'm' ? 'mm' : scene.unit;
         const w = scene.unit === 'm' ? (width + padding * 2) * 1000 : (width + padding * 2);
         const h = scene.unit === 'm' ? (height + padding * 2) * 1000 : (height + padding * 2);
@@ -442,7 +448,7 @@ ${background}
     if (isDimension && !meta.role) meta.role = "dimension";
     
     const isAnnotation = obj.type === "annotation" || meta.role === "annotation";
-    if (policy.mode !== "RenderedView" && (isDimension || isAnnotation)) {
+    if (policy.preview && policy.mode !== "RenderedView" && (isDimension || isAnnotation)) {
       // Work-preview arrowheads use the consumer's screen-space size. Preserve
       // authored arrow size for RenderedView output.
       meta.arrowSize = policy.screenSpace.arrowheadSize;
@@ -496,15 +502,19 @@ ${background}
       const sceneBbox = scene.bbox;
       const maxDim = sceneBbox ? Math.hypot(sceneBbox.width, sceneBbox.height) : 100;
       const scaleRef = maxDim > 0 ? maxDim : 100;
-      const configuredFontSize = policy.mode === "RenderedView"
+      const configuredFontSize = !policy.preview || policy.mode === "RenderedView"
         ? undefined
-        : policy.screenSpace.nonObjectTextSize / getPhysicalPresentationalScale(scene);
+        : policy.screenSpace.nonObjectTextSize;
       const defFontSize = configuredFontSize ?? Math.max(scaleRef * 0.03, 1);
       
       const bbox = calculateBoundingBox({ [obj.id]: obj });
       const labelText = resolvedMeta.label || obj.id;
       const screenSpaceText = configuredFontSize !== undefined ? ' data-screen-space-size="text"' : '';
-      finalHtml += `\n<text${screenSpaceText} x="${bbox.x + bbox.width / 2}" y="${bbox.y - defFontSize * 0.5}" font-size="${defFontSize}px" fill="fuchsia" text-anchor="middle" font-family="monospace">${escapeXml(String(labelText))}</text>`;
+      const labelOffsetSize = configuredFontSize === undefined
+        ? defFontSize
+        : configuredFontSize / getPhysicalPresentationalScale(scene);
+      const labelColor = policy.mode === "Linework" ? policy.linework.color : "fuchsia";
+      finalHtml += `\n<text${screenSpaceText} x="${bbox.x + bbox.width / 2}" y="${bbox.y - labelOffsetSize * 0.5}" font-size="${defFontSize}px" fill="${escapeXml(labelColor)}" text-anchor="middle" font-family="monospace">${escapeXml(String(labelText))}</text>`;
     }
 
     if (showAnchors || this.options.showAnchors) {
@@ -643,8 +653,6 @@ ${metadata ? `  ${metadata}\n` : ""}  <defs>
     ${clips.join("\n")}
   </defs>
 ${background}
-  <!-- Background -->
-  <rect x="-10" y="-10" width="${width + 20}" height="${height + 20}" fill="#f3f4f6" />
   <!-- Paper Page -->
   ${margin}
   <!-- Viewports Content -->

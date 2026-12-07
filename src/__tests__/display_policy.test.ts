@@ -80,6 +80,22 @@ describe("Plan 17 SVG render/export contract", () => {
     expect(svg).not.toContain('stroke="#123456"');
   });
 
+  it("Linework does not add fill to objects without an authored fill", () => {
+    const svg = renderToSVG(scene(), {
+      request: {
+        mode: "Linework",
+        preview: {
+          linework: { color: "#f8fafc", fillOpacity: 0.5 },
+          visibility: { roles: { guide: true } },
+        },
+      },
+    });
+
+    expect(svg).toMatch(/id="hiddenLine"[^>]*fill="none"/);
+    expect(svg).toMatch(/id="guide"[^>]*fill="none"/);
+    expect(svg).toMatch(/id="authored"[^>]*fill="#f8fafc"[^>]*fill-opacity="0.5"/);
+  });
+
   it("ShadedView preserves authored color and pattern while sharing screen-space sizing", () => {
     const svg = renderToSVG(scene(), {
       mode: "ShadedView",
@@ -102,9 +118,99 @@ describe("Plan 17 SVG render/export contract", () => {
     });
     expect(svg).toContain('stroke="#123456"');
     expect(svg).toContain('fill="#abcdef"');
-    expect(svg).toContain('stroke-width="1"');
+    expect(svg).toContain('stroke-width="1mm"');
     expect(svg).toContain("<title>Exported</title>");
     expect(svg).toContain("<desc>Stable output</desc>");
+  });
+
+  it("RenderedView applies fallback stroke width to unstyled final geometry", () => {
+    const svg = renderToSVG(scene({
+      objects: {
+        outline: {
+          id: "outline",
+          type: "rect",
+          x: 0,
+          y: 0,
+          width: 20,
+          height: 10,
+          meta: { visible: true },
+        },
+      },
+    }), {
+      mode: "RenderedView",
+      preview: { renderedStyle: { strokeWidth: 0.7 } },
+    });
+
+    expect(svg).toContain('id="outline"');
+    expect(svg).toMatch(/id="outline"[^>]*stroke-width="0\.7"/);
+  });
+
+  it("uses one RenderedView point size across point shapes", () => {
+    const svg = renderToSVG(scene({
+      objects: {
+        round: {
+          id: "round",
+          type: "point",
+          x: 5,
+          y: 5,
+          meta: { pointShape: "circle", visible: true },
+        },
+        cross: {
+          id: "cross",
+          type: "point",
+          x: 10,
+          y: 5,
+          meta: { pointShape: "cross", visible: true },
+        },
+      },
+    }), {
+      mode: "RenderedView",
+      preview: { renderedStyle: { pointSize: 4, markerSize: 30 } },
+    });
+
+    expect(svg).toMatch(/<circle[^>]*cx="5"[^>]*cy="5" r="8"[^>]*id="round"/);
+    expect(svg).toMatch(/<path[^>]*d="M 2 -3 L 18 13 M 18 -3 L 2 13"[^>]*id="cross"/);
+  });
+
+  it("uses Marker size for annotation leader dots and Arrowhead size for arrowheads", () => {
+    const svg = renderToSVG(scene({
+      scale: "1:1",
+      scaleFactor: 1,
+      objects: {
+        note: {
+          id: "note",
+          type: "annotation",
+          text: "Note",
+          leader: { from: { x: 5, y: 5 }, to: { x: 20, y: 5 } },
+          meta: { visible: true },
+        },
+      },
+    }), {
+      mode: "RenderedView",
+      preview: { renderedStyle: { markerSize: 6, arrowheadSize: 12 } },
+    });
+
+    expect(svg).toContain('<circle cx="5" cy="5" r="3"');
+    expect(svg).toContain('M 5 5 L 17 1 L 17 9 Z');
+  });
+
+  it("uses work-view Marker size for annotation leader dots independent of zoom", () => {
+    const svg = renderToSVG(scene({
+      objects: {
+        note: {
+          id: "note",
+          type: "annotation",
+          text: "Note",
+          leader: { from: { x: 5, y: 5 }, to: { x: 20, y: 5 } },
+          meta: { visible: true },
+        },
+      },
+    }), {
+      mode: "Linework",
+      preview: { screenSpace: { markerSize: 10 } },
+    });
+
+    expect(svg).toContain('<circle data-screen-space-size="marker" cx="5" cy="5" r="5"');
   });
 
   it("uses configured arrowhead size only for work preview", () => {
@@ -132,10 +238,50 @@ describe("Plan 17 SVG render/export contract", () => {
     expect(output).not.toContain('data-screen-space-size="arrowhead"');
   });
 
+  it("uses configured screen-space text and linework color for dimension and annotation labels", () => {
+    const drawing = scene({
+      objects: {
+        dim: {
+          id: "dim",
+          type: "dimension",
+          kind: "linear",
+          from: { x: 0, y: 0 },
+          to: { x: 20, y: 0 },
+          offset: 5,
+          text: "20mm",
+          meta: { role: "dimension", fontSize: 99, fill: "none" },
+        },
+        note: {
+          id: "note",
+          type: "annotation",
+          leader: { from: { x: 20, y: 0 }, to: { x: 30, y: 5 } },
+          text: "Check edge",
+          meta: { role: "annotation", fontSize: 99, fill: "none" },
+        },
+      },
+    });
+    const preview = renderToSVG(drawing, {
+      mode: "Linework",
+      preview: {
+        screenSpace: { nonObjectTextSize: 18 },
+        linework: { color: "#ff0000" },
+      },
+    });
+    const exported = renderToSVG(drawing, { mode: "RenderedView" });
+
+    expect(preview.match(/data-screen-space-size="text"/g)).toHaveLength(2);
+    expect(preview.match(/font-size="18px"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(preview.match(/fill="#ff0000"/g)?.length).toBeGreaterThanOrEqual(2);
+    expect(exported).not.toContain('data-screen-space-size="text"');
+    // The exported physical layout compensates for the scene's 1:4 scale in
+    // source coordinates, preserving the authored 99-unit physical text size.
+    expect(exported).toContain('font-size="396px"');
+  });
+
   it("uses configured screen-space size for renderer anchors and labels", () => {
     const svg = renderToSVG(scene(), {
       mode: "Linework",
-      preview: { screenSpace: { markerSize: 10, nonObjectTextSize: 18 } },
+      preview: { screenSpace: { markerSize: 10, nonObjectTextSize: 18 }, linework: { color: "#ff0000" } },
       showAnchors: true,
       showLabels: true,
     });
@@ -144,12 +290,13 @@ describe("Plan 17 SVG render/export contract", () => {
     const markerRadius = Number(
       svg.match(/data-screen-space-size="marker"[^>]*\br="([^"]+)"/)?.[1],
     );
-    // The scene fixture is scaled to 1:4. The local-space radius is therefore
-    // 20 so the resulting visible radius remains 5 (diameter 10).
-    expect(markerRadius * 0.25).toBe(5);
+    // Screen-space markers are tagged for browser compensation, so their
+    // source-space radius stays at half the configured CSS-pixel diameter.
+    expect(markerRadius).toBe(5);
     expect(svg).toContain('data-screen-space-size="text"');
     const textSize = Number(svg.match(/data-screen-space-size="text"[^>]*font-size="([^"]+)px"/)?.[1]);
-    expect(textSize * 0.25).toBe(18);
+    expect(textSize).toBe(18);
+    expect(svg).toContain('font-size="18px" fill="#ff0000"');
   });
 
   it("explicit DSL visibility wins over role configuration, while hidden remains a line", () => {

@@ -129,7 +129,10 @@ export function getCommonAttributes(id: string, meta: any, options: RenderOption
       isHairline = !!meta.hairline;
       if (isHairline && allowAutoNonScaling) isNonScaling = true;
     } else if (!globalHairline) {
-      if (isNakedFinal) {
+      // A RenderedView fallback may have supplied an explicit stroke width
+      // even though the DSL leaves both paint and width unspecified. Keep the
+      // hairline default only when no authored or configured width exists.
+      if (isNakedFinal && explicitStrokeWidth === undefined) {
         isHairline = true;
         if (allowAutoNonScaling) isNonScaling = true;
       } else if (hasVisibleStroke && explicitStrokeWidth === undefined) {
@@ -147,7 +150,10 @@ export function getCommonAttributes(id: string, meta: any, options: RenderOption
     } else if (resolvedWidth === undefined) {
       resolvedWidth = 1;
     }
-    const strokeWidth = escapeXml(resolvedWidth);
+    const strokeWidthValue = meta.__renderedStyleStrokeWidthMm === true
+      ? `${resolvedWidth}mm`
+      : resolvedWidth;
+    const strokeWidth = escapeXml(strokeWidthValue);
     const vectorEffect = isNonScaling ? ` vector-effect="non-scaling-stroke"` : "";
     const fillOpacity = meta.fillOpacity !== undefined
       ? ` fill-opacity="${escapeXml(getSafeOpacity(meta.fillOpacity))}"`
@@ -214,14 +220,8 @@ export function renderAnchors(obj: ResolvedObject, scene?: any, markerDiameter?:
     const bbox = scene?.bbox;
     const maxDim = bbox ? Math.hypot(bbox.width, bbox.height) : 100;
     const scaleRef = maxDim > 0 ? maxDim : 100;
-    const presentationScale = scene?.__physicalPreview === true
-        && typeof scene?.__viewScale === "number"
-        && Number.isFinite(scene.__viewScale)
-        && scene.__viewScale > 0
-        ? scene.__viewScale
-        : 1;
     const r = markerDiameter !== undefined
-        ? markerDiameter / (2 * presentationScale)
+        ? markerDiameter / 2
         : Math.max(scaleRef * 0.005, 0.5);
     const strokeW = Math.max(scaleRef * 0.0016, 0.2);
     const screenSpaceMarker = markerDiameter !== undefined

@@ -146,12 +146,13 @@ export function renderPoint(obj: ResolvedPoint, commonAttr: string, meta: any, s
 export function renderText(obj: ResolvedText, commonAttr: string, scene?: any): string {
     let attrs = commonAttr;
     const presentationalScale = getPhysicalPresentationalScale(scene);
+    const configuredCssPixelSize = obj.meta?.__renderedStyleFontSize === true;
     if (!/\sfont-size=/.test(attrs)) {
-        attrs += ` font-size="${12 / presentationalScale}"`;
+        attrs += ` font-size="${12 / presentationalScale}${configuredCssPixelSize ? "px" : ""}"`;
     } else {
         attrs = attrs.replace(/\sfont-size="([^"]+)"/, (_, raw) => {
             const parsed = finitePositive(raw, 12);
-            return ` font-size="${parsed / presentationalScale}"`;
+            return ` font-size="${parsed / presentationalScale}${configuredCssPixelSize ? "px" : ""}"`;
         });
     }
     if (!/\sfont-family=/.test(attrs)) attrs += ` font-family="sans-serif"`;
@@ -322,6 +323,11 @@ export function renderDimension(obj: any, commonAttr: string, scene: any): strin
     let html = `<g ${commonAttr}>`;
     const ve = commonAttr.includes('vector-effect="non-scaling-stroke"') ? ' vector-effect="non-scaling-stroke"' : '';
     const presentationalScale = getPhysicalPresentationalScale(scene);
+    const screenSpaceText = scene?.__policy?.preview === true
+        && scene?.__policy?.mode !== "RenderedView"
+        ? ' data-screen-space-size="text"'
+        : '';
+    const isScreenSpaceText = screenSpaceText !== '';
 
     const bbox = scene?.bbox;
     const maxDim = bbox ? Math.hypot(bbox.width, bbox.height) : 100;
@@ -329,14 +335,14 @@ export function renderDimension(obj: any, commonAttr: string, scene: any): strin
 
     const defArrowL = scaleRef * 0.03;
     const arrLBase = finitePositive(obj.meta?.arrowSize, defArrowL);
-    const arrL = arrLBase / presentationalScale;
+    const arrL = obj.meta?.screenSpaceArrowhead === true ? arrLBase : arrLBase / presentationalScale;
     const arrW = arrL / 3;
     const arrowheadScreenSpace = obj.meta?.screenSpaceArrowhead === true
         ? ' data-screen-space-size="arrowhead"'
         : '';
     const defFontSize = Math.max(scaleRef * 0.04, 1);
     const fontSizeBase = finitePositive(obj.meta?.fontSize, defFontSize);
-    const fontSize = fontSizeBase / presentationalScale;
+    const fontSize = isScreenSpaceText ? fontSizeBase : fontSizeBase / presentationalScale;
     const fontFamily = escapeXml(obj.meta?.fontFamily ?? "sans-serif");
     const fill = escapeXml(obj.meta?.fill ?? "#444444");
     const textStyle = `font-size="${fontSize}px" font-family="${fontFamily}" fill="${fill}" stroke="none"`;
@@ -414,7 +420,7 @@ export function renderDimension(obj: any, commonAttr: string, scene: any): strin
 
             html += renderTextLines(
                 obj.text,
-                `x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" transform="rotate(${theta}, ${cx}, ${cy}) translate(0, -${arrL})" ${textStyle}`,
+                `x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="central" transform="rotate(${theta}, ${cx}, ${cy}) translate(0, -${arrL})"${screenSpaceText} ${textStyle}`,
                 finitePositive(obj.meta?.lineHeight ?? 1.2, 1.2),
             );
         }
@@ -446,7 +452,7 @@ export function renderDimension(obj: any, commonAttr: string, scene: any): strin
             const sx = ex + arrL * 2.5;
             const sy = ey;
             html += `<path d="M ${px} ${py} L ${ex} ${ey} L ${sx} ${sy}" fill="none"${ve} />`;
-            html += renderTextLines(obj.text, `x="${sx + arrL * 0.3}" y="${sy}" dominant-baseline="central" ${textStyle}`, finitePositive(obj.meta?.lineHeight ?? 1.2, 1.2));
+            html += renderTextLines(obj.text, `x="${sx + arrL * 0.3}" y="${sy}" dominant-baseline="central"${screenSpaceText} ${textStyle}`, finitePositive(obj.meta?.lineHeight ?? 1.2, 1.2));
         } else {
             const p2x = cx - r * ux;
             const p2y = cy - r * uy;
@@ -469,7 +475,7 @@ export function renderDimension(obj: any, commonAttr: string, scene: any): strin
             const sx = ex + arrL * 2.5;
             const sy = ey;
             html += `<path d="M ${px} ${py} L ${ex} ${ey} L ${sx} ${sy}" fill="none"${ve} />`;
-            html += renderTextLines(obj.text, `x="${sx + arrL * 0.3}" y="${sy}" dominant-baseline="central" ${textStyle}`, finitePositive(obj.meta?.lineHeight ?? 1.2, 1.2));
+            html += renderTextLines(obj.text, `x="${sx + arrL * 0.3}" y="${sy}" dominant-baseline="central"${screenSpaceText} ${textStyle}`, finitePositive(obj.meta?.lineHeight ?? 1.2, 1.2));
         }
     } else if (obj.kind === "angle" && obj.between && obj.between.length === 2 && scene?.objects?.[obj.between[0]]) {
         const line1 = scene.objects[obj.between[0]];
@@ -505,7 +511,7 @@ export function renderDimension(obj: any, commonAttr: string, scene: any): strin
         const midA = a1 + sweep / 2;
         const tx = ix + (R + arrL * 1.5) * Math.cos(midA);
         const ty = iy + (R + arrL * 1.5) * Math.sin(midA);
-        html += renderTextLines(obj.text, `x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central" ${textStyle}`, finitePositive(obj.meta?.lineHeight ?? 1.2, 1.2));
+        html += renderTextLines(obj.text, `x="${tx}" y="${ty}" text-anchor="middle" dominant-baseline="central"${screenSpaceText} ${textStyle}`, finitePositive(obj.meta?.lineHeight ?? 1.2, 1.2));
     }
     html += "</g>";
     return html;
@@ -517,6 +523,11 @@ export function renderAnnotation(obj: any, commonAttr: string, scene: any): stri
     const effectiveStroke = obj.meta?.stroke ? escapeXml(obj.meta.stroke) : (extractStrokeFromCommonAttr(commonAttr) ?? "#000000");
     const arrowFill = effectiveStroke;
     const presentationalScale = getPhysicalPresentationalScale(scene);
+    const screenSpaceText = scene?.__policy?.preview === true
+        && scene?.__policy?.mode !== "RenderedView"
+        ? ' data-screen-space-size="text"'
+        : '';
+    const isScreenSpaceText = screenSpaceText !== '';
 
     const bbox = scene?.bbox;
     const maxDim = bbox ? Math.hypot(bbox.width, bbox.height) : 100;
@@ -524,14 +535,15 @@ export function renderAnnotation(obj: any, commonAttr: string, scene: any): stri
 
     const defArrowL = scaleRef * 0.03;
     const arrLBase = finitePositive(obj.meta?.arrowSize, defArrowL);
-    const arrL = arrLBase / presentationalScale;
+    const arrL = obj.meta?.screenSpaceArrowhead === true ? arrLBase : arrLBase / presentationalScale;
     const arrW = arrL / 3;
     const arrowheadScreenSpace = obj.meta?.screenSpaceArrowhead === true
         ? ' data-screen-space-size="arrowhead"'
         : '';
     const defFontSize = Math.max(scaleRef * 0.04, 1);
     const fontSizeBase = finitePositive(obj.meta?.fontSize, defFontSize);
-    const fontSize = fontSizeBase / presentationalScale;
+    const fontSize = isScreenSpaceText ? fontSizeBase : fontSizeBase / presentationalScale;
+    const layoutFontSize = fontSizeBase / presentationalScale;
     const lineHeight = finitePositive(obj.meta?.lineHeight ?? 1.2, 1.2);
     const textOrientationTransform = (x: number, y: number) =>
         scene?.orientation === "y-up"
@@ -558,19 +570,26 @@ export function renderAnnotation(obj: any, commonAttr: string, scene: any): stri
         const text = String(obj.text || "");
         const lines = text.split("\n");
         const longestLine = lines.reduce((max, line) => Math.max(max, line.length), 0);
-        const approxTextWidth = longestLine * fontSize * 0.6;
+        const approxTextWidth = longestLine * layoutFontSize * 0.6;
         const gap = 4 / presentationalScale;
         const isLeft = to.x < from.x;
         const accentEndX = isLeft ? to.x - approxTextWidth - gap : to.x + approxTextWidth + gap;
         const textX = isLeft ? to.x - approxTextWidth - gap : to.x + gap;
 
         html += `<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}"${ve} />`;
-        html += `<circle cx="${from.x}" cy="${from.y}" r="${2 / presentationalScale}" fill="${effectiveStroke}" stroke="none" />`;
+        const markerDiameter = finitePositive(obj.meta?.markerSize, 4);
+        const markerRadius = obj.meta?.screenSpaceMarker === true
+            ? markerDiameter / 2
+            : markerDiameter / 2 / presentationalScale;
+        const markerScreenSpace = obj.meta?.screenSpaceMarker === true
+            ? ' data-screen-space-size="marker"'
+            : '';
+        html += `<circle${markerScreenSpace} cx="${from.x}" cy="${from.y}" r="${markerRadius}" fill="${effectiveStroke}" stroke="none" />`;
         html += arrowPath;
         const fontFam = escapeXml(obj.meta?.fontFamily ?? "sans-serif");
         const fill = escapeXml(obj.meta?.fill ?? "#333333");
         html += `<line x1="${to.x}" y1="${to.y}" x2="${accentEndX}" y2="${to.y}"${ve} />`;
-        html += `<text${textOrientationTransform(textX, to.y)} x="${textX}" y="${to.y}" dominant-baseline="hanging" font-size="${fontSize}px" font-family="${fontFam}" fill="${fill}">`;
+        html += `<text${screenSpaceText}${textOrientationTransform(textX, to.y)} x="${textX}" y="${to.y}" dominant-baseline="hanging" font-size="${fontSize}px" font-family="${fontFam}" fill="${fill}">`;
         lines.forEach((line: string, idx: number) => {
             html += `<tspan x="${textX}" dy="${idx === 0 ? 0 : `${lineHeight}em`}">${escapeXml(line)}</tspan>`;
         });
@@ -582,9 +601,9 @@ export function renderAnnotation(obj: any, commonAttr: string, scene: any): stri
             if (targetBounds) {
                 const lines = String(obj.text ?? "").split("\n");
                 const longestLine = lines.reduce((max, line) => Math.max(max, line.length), 0);
-                const width = longestLine * fontSize * 0.6;
-                const height = lines.length * fontSize * lineHeight;
-                const gap = Math.max(fontSize * 0.5, 5) / presentationalScale;
+                const width = longestLine * layoutFontSize * 0.6;
+                const height = lines.length * layoutFontSize * lineHeight;
+                const gap = Math.max(layoutFontSize * 0.5, 5);
                 place = {
                     x: targetBounds.x + targetBounds.width + gap,
                     y: targetBounds.y + (targetBounds.height - height) / 2,
@@ -600,7 +619,7 @@ export function renderAnnotation(obj: any, commonAttr: string, scene: any): stri
             const fontFam = escapeXml(obj.meta?.fontFamily ?? "sans-serif");
             const fill = escapeXml(obj.meta?.fill ?? "#333333");
             
-            html += `<text${textOrientationTransform(x, y)} x="${x}" y="${y}" dominant-baseline="hanging" font-size="${fontSize}px" font-family="${fontFam}" fill="${fill}">`;
+            html += `<text${screenSpaceText}${textOrientationTransform(x, y)} x="${x}" y="${y}" dominant-baseline="hanging" font-size="${fontSize}px" font-family="${fontFam}" fill="${fill}">`;
             lines.forEach((line: string, idx: number) => {
                 html += `<tspan x="${x}" dy="${idx === 0 ? 0 : `${lineHeight}em`}">${escapeXml(line)}</tspan>`;
             });
