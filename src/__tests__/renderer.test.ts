@@ -863,7 +863,7 @@ describe("renderer", () => {
     };
 
     const svg = renderToSVG(scene);
-    expect(svg).toContain('stroke-width="4"');
+    expect(svg).toContain('stroke-width="1.05833333333mm"');
   });
 
   it("should still accept deprecated meta.width as fallback stroke width", () => {
@@ -886,7 +886,7 @@ describe("renderer", () => {
     };
 
     const svg = renderToSVG(scene);
-    expect(svg).toContain('stroke-width="3"');
+    expect(svg).toContain('stroke-width="0.79375mm"');
   });
 
   it("should keep visible default stroke for stroked objects without explicit strokeWidth", () => {
@@ -1248,7 +1248,7 @@ describe("renderer", () => {
     const svg = renderToSVG(scene, { sheetId: "drawing1" });
     expect(svg).toContain('transform="translate(20, 30) scale(2) translate(0, 0)"');
     expect(svg).toContain(
-      'id="sheet.detail.panel" class="role-final" data-role="final" data-preview-stroke="visible" data-preview-stroke-source="explicit" stroke="#111827" fill="none" stroke-width="2" opacity="1"  vector-effect="non-scaling-stroke"'
+      'id="sheet.detail.panel" class="role-final" data-role="final" data-preview-stroke="visible" data-preview-stroke-source="explicit" stroke="#111827" fill="none" stroke-width="2mm" opacity="1"  vector-effect="non-scaling-stroke"'
     );
   });
 

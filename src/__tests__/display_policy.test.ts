@@ -118,7 +118,7 @@ describe("Plan 17 SVG render/export contract", () => {
     });
     expect(svg).toContain('stroke="#123456"');
     expect(svg).toContain('fill="#abcdef"');
-    expect(svg).toContain('stroke-width="1"');
+    expect(svg).toContain('stroke-width="1mm"');
     expect(svg).toContain("<title>Exported</title>");
     expect(svg).toContain("<desc>Stable output</desc>");
   });
