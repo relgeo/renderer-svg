@@ -10,6 +10,15 @@ function loadResolvedFixture(name: string) {
 }
 
 describe("reference fixtures", () => {
+  it("renders ordered transforms and uniquely identifies nested clone instances", () => {
+    const scene = loadResolvedFixture("54-v05-ordered-transforms.yaml");
+    const svg = renderToSVG(scene);
+    expect(svg).toContain('id="forward" data-role="final" transform="translate(0, 0) scale(2, 2) translate(0, 0) translate(3, 0)"');
+    expect(svg).toContain('id="reverse" data-role="final" transform="translate(3, 0) translate(0, 0) scale(2, 2) translate(0, 0)"');
+    expect(svg).toContain('id="nested.forward.base"');
+    expect(svg).toContain('id="forward.base"');
+  });
+
   it("renders mixed presentational sheet fixture from shared reference folder", () => {
     const scene = loadResolvedFixture("02-mixed-presentational-sheet.yaml");
     const before = JSON.stringify(scene);

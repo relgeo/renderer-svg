@@ -472,7 +472,7 @@ ${background}
           if (!child) {
             throw new SVGRenderError("MISSING_COMPOSITION_TARGET", `Object \"${obj.id}\" references missing child \"${childId}\"`);
           }
-          return this.renderRecursive(child, scene, meta, showAnchors, obj.type === "clone" ? obj.id : idPrefix, isCloneDescendant || obj.type === "clone");
+          return this.renderRecursive(child, scene, meta, showAnchors, obj.type === "clone" ? fullId : idPrefix, isCloneDescendant || obj.type === "clone");
         })
         .join("\n    ");
       
