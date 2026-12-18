@@ -7,6 +7,8 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
+  actions: read
 
 concurrency:
   group: relgeo-child-ci-${{ github.repository }}-${{ github.ref }}
@@ -28,6 +30,37 @@ jobs:
           path: workspace
           persist-credentials: false
 
+      - name: Resolve coordinated PR source graph
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          startsWith(github.head_ref, 'codex/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          root_sha=$(gh api --paginate --method GET repos/relgeo/workspace/pulls \
+            -f state=open -f "head=relgeo:$GITHUB_HEAD_REF" \
+            --jq '.[] | select(.head.repo.full_name == "relgeo/workspace") | .head.sha')
+          if [ -z "$root_sha" ]; then
+            echo "No matching workspace PR; using the accepted workspace graph."
+            exit 0
+          fi
+          [[ "$root_sha" =~ ^[0-9a-f]{40}$ ]] || { echo "Ambiguous workspace PR" >&2; exit 1; }
+          git -C workspace fetch --no-tags origin "$root_sha"
+          git -C workspace checkout --detach "$root_sha"
+          git -C workspace submodule update --init --recursive
+          if [ ! -f workspace/scripts/prepare-coordinated-pr-graph.mjs ]; then
+            echo "Workspace PR has no coordinated graph support; using the accepted graph."
+            git -C workspace checkout --detach origin/main
+            git -C workspace submodule update --init --recursive
+            exit 0
+          fi
+          (cd workspace && node scripts/prepare-coordinated-pr-graph.mjs --apply-temporary)
+          child=${GITHUB_REPOSITORY#*/}
+          actual=$(git -C "workspace/$child" rev-parse HEAD)
+          [ "$actual" = "$CANDIDATE_SHA" ] || { echo "PR head changed; rerun against the latest revision." >&2; exit 1; }
       - name: Check out the exact child candidate
         uses: actions/checkout@v7
         with:
@@ -49,6 +82,35 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: 24.21.0
+
+      - name: Use the latest validated main dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for dependency in geometry core; do
+            run=$(gh api "repos/relgeo/$dependency/actions/workflows/child-ci.yml/runs?branch=main&event=push&status=success&per_page=100" \
+              --jq "[.workflow_runs[] | select(.head_repository.full_name == \"relgeo/$dependency\" and .head_branch == \"main\" and .event == \"push\" and .conclusion == \"success\")] | sort_by(.run_number) | last | {head_sha,html_url}")
+            revision=$(printf '%s' "$run" | jq -r '.head_sha // empty')
+            [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { echo "No validated main CI for $dependency" >&2; exit 1; }
+            checkout="workspace/$dependency"
+            if [ "$(git -C "$checkout" rev-parse --is-shallow-repository)" = true ]; then
+              git -C "$checkout" fetch --unshallow --no-tags origin
+            fi
+            git -C "$checkout" fetch --no-tags origin main
+            git -C "$checkout" merge-base --is-ancestor "$revision" FETCH_HEAD || { echo "Validated revision is not on main" >&2; exit 1; }
+            current=$(git -C "$checkout" rev-parse HEAD)
+            if git -C "$checkout" merge-base --is-ancestor "$revision" "$current"; then
+              echo "$dependency already includes validated revision $revision"
+            elif git -C "$checkout" merge-base --is-ancestor "$current" "$revision"; then
+              test -z "$(git -C "$checkout" status --porcelain)"
+              git -C "$checkout" checkout --detach "$revision"
+            else
+              echo "Divergent $dependency source graph; refusing to replace the candidate" >&2
+              exit 1
+            fi
+            echo "$dependency validated CI: $(printf '%s' "$run" | jq -r '.html_url')"
+          done
 
       - name: Install dependencies
         working-directory: workspace

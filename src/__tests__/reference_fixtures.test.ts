@@ -10,6 +10,49 @@ function loadResolvedFixture(name: string) {
 }
 
 describe("reference fixtures", () => {
+  it("renders ordered transforms and uniquely identifies nested clone instances", () => {
+    // Keep this regression independent of a not-yet-accepted workspace fixture.
+    const scene = resolveGeometry(parseRelGeo(`version: 0.5
+
+scene:
+  unit: mm
+  padding: 2
+
+objects:
+  base:
+    type: rect
+    size: [2, 2]
+    place:
+      center: [1, 0]
+  forward:
+    type: clone
+    of: base
+    transform:
+      - translate: [3, 0]
+      - scale:
+          factor: 2
+          origin: [0, 0]
+  reverse:
+    type: clone
+    of: base
+    transform:
+      - scale:
+          factor: 2
+          origin: [0, 0]
+      - translate: [3, 0]
+  nested:
+    type: clone
+    of: forward
+    transform:
+      - translate: [0, 4]
+`));
+    const svg = renderToSVG(scene);
+    expect(svg).toContain('id="forward" data-role="final" transform="translate(0, 0) scale(2, 2) translate(0, 0) translate(3, 0)"');
+    expect(svg).toContain('id="reverse" data-role="final" transform="translate(3, 0) translate(0, 0) scale(2, 2) translate(0, 0)"');
+    expect(svg).toContain('id="nested.forward.base"');
+    expect(svg).toContain('id="forward.base"');
+  });
+
   it("renders mixed presentational sheet fixture from shared reference folder", () => {
     const scene = loadResolvedFixture("02-mixed-presentational-sheet.yaml");
     const before = JSON.stringify(scene);
