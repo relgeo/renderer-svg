@@ -1,6 +1,6 @@
 {
   "name": "@relgeo/renderer-svg",
-  "version": "0.5.4",
+  "version": "0.5.5",
   "description": "SVG rendering library for RelGeo resolved geometries",
   "homepage": "https://relgeo.github.io/",
   "repository": {
@@ -43,10 +43,10 @@
   },
   "packageManager": "pnpm@10.33.3",
   "dependencies": {
-    "@relgeo/geometry": "^0.5.3"
+    "@relgeo/geometry": "^0.5.4"
   },
   "devDependencies": {
-    "@relgeo/core": "^0.5.5",
+    "@relgeo/core": "^0.5.6",
     "tsup": "^8.5.1",
     "typescript": "~6.0.3",
     "vitest": "^4.1.5"
