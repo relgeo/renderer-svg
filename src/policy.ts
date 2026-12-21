@@ -7,6 +7,7 @@ export const SVG_RENDERER_CAPABILITIES = {
   modes: ["Linework", "ShadedView", "RenderedView"] as const,
   formats: ["svg"] as const,
   screenSpacePolicies: ["Static", "Relative"] as const,
+  physicalPreviewStrokes: true,
   targets: ["scene", "view", "sheet"] as const,
   overlays: ["anchors", "labels", "bounds", "diagnostics"] as const,
   authoredPointShapes: ["dot", "cross", "plus", "circle", "square", "diamond"] as const,
