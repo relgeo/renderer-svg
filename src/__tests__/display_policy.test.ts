@@ -58,6 +58,7 @@ describe("Plan 17 SVG render/export contract", () => {
     expect(SVG_RENDERER_CAPABILITIES.modes).toEqual(["Linework", "ShadedView", "RenderedView"]);
     expect(SVG_RENDERER_CAPABILITIES.formats).toEqual(["svg"]);
     expect(SVG_RENDERER_CAPABILITIES.screenSpacePolicies).toEqual(["Static", "Relative"]);
+    expect(SVG_RENDERER_CAPABILITIES.physicalPreviewStrokes).toBe(true);
     expect(SVG_RENDERER_CAPABILITIES.authoredPointShapes).toEqual(["dot", "cross", "plus", "circle", "square", "diamond"]);
   });
 
@@ -142,7 +143,8 @@ describe("Plan 17 SVG render/export contract", () => {
     });
 
     expect(svg).toContain('id="outline"');
-    expect(svg).toMatch(/id="outline"[^>]*stroke-width="0\.7"/);
+    // The 0.7 mm fallback is compensated for the 1:4 presentation transform.
+    expect(svg).toMatch(/id="outline"[^>]*stroke-width="2\.8"/);
   });
 
   it("uses one RenderedView point size across point shapes", () => {
