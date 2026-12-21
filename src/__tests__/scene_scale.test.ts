@@ -15,6 +15,26 @@ function rectScene(overrides: Record<string, unknown> = {}) {
 }
 
 describe("scene presentation rendering", () => {
+  it("keeps physical stroke widths independent of scene and view scale", () => {
+    const scene = rectScene({
+      unit: "cm",
+      scale: "1:4",
+      scaleFactor: 0.25,
+      objects: {
+        plate: { id: "plate", type: "rect", x: 0, y: 0, width: 10, height: 5, meta: { stroke: "black", strokeWidth: "1mm" } },
+      },
+    });
+    const view = {
+      id: "detail", target: "plate", scale: "2:1", scaleFactor: 2,
+      objects: scene.objects, bbox: { x: 0, y: 0, width: 20, height: 10 },
+    };
+    scene.views = { detail: view };
+    const preview = { mode: "RenderedView", preview: {} } as const;
+    expect(renderToSVG(scene, preview)).toContain('stroke-width="0.4"');
+    expect(renderToSVG(scene, { ...preview, viewId: "detail" })).toContain('stroke-width="0.05"');
+    expect(renderToSVG(scene, { export: { format: "svg" } })).toContain('stroke-width="1mm"');
+    expect(renderToSVG(scene, { export: { format: "svg" }, nonScalingStroke: false })).toContain('stroke-width="0.4"');
+  });
   it("scales the presentation frame without changing world-space geometry", () => {
     const svg = renderToSVG(rectScene({
       scale: "1:4",

@@ -113,7 +113,9 @@ export function getCommonAttributes(id: string, meta: any, options: RenderOption
 
     const policy = (options as InternalRenderOptions).__policy;
     const globalHairline = options.hairline ?? false;
-    const globalNonScaling = options.nonScalingStroke ?? (policy !== undefined ? true : (options.physicalMode ? false : true));
+    const globalNonScaling = options.nonScalingStroke ?? (policy?.mode === "RenderedView" && policy.preview
+      ? false
+      : policy !== undefined ? true : (options.physicalMode ? false : true));
     const allowAutoNonScaling = options.nonScalingStroke !== false;
     const hairlineWidth = options.hairlineWidth ?? 0.5;
 
@@ -149,6 +151,18 @@ export function getCommonAttributes(id: string, meta: any, options: RenderOption
       resolvedWidth = hairlineWidth;
     } else if (resolvedWidth === undefined) {
       resolvedWidth = 1;
+    }
+    // Physical strokes in a transformed preview (or an explicitly scaling
+    // export) must compensate for the selected presentation scale. Geometry
+    // stays in world units and the viewport can still zoom the whole drawing.
+    if (policy?.mode === "RenderedView" && !isNonScaling) {
+      const scale = scene?.__viewScale;
+      const presentationScale = typeof scale === "number" && Number.isFinite(scale) && scale > 0 ? scale : 1;
+      if (meta.__renderedStyleStrokeWidthMm === true) {
+        resolvedWidth = authoredStrokeWidth(resolvedWidth, "mm", scene?.unit ?? "mm") ?? resolvedWidth;
+        meta = { ...meta, __renderedStyleStrokeWidthMm: false };
+      }
+      resolvedWidth = Number((resolvedWidth / presentationScale).toPrecision(12));
     }
     const strokeWidthValue = meta.__renderedStyleStrokeWidthMm === true
       ? `${resolvedWidth}mm`

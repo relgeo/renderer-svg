@@ -234,7 +234,8 @@ describe("renderer", () => {
       },
       nonScalingStroke: false,
     });
-    expect(previewSvg).toContain('stroke-width="0.1"');
+    // 1 mm is 0.1 cm; the 1:4 presentation requires 0.4 user units.
+    expect(previewSvg).toContain('stroke-width="0.4"');
     expect(previewSvg).not.toContain('stroke-width="3.77952755906"');
   });
 
